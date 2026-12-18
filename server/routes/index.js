@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { login, me, logout } from '../controllers/authController.js';
+import { login, me, logout, listSessions, revokeSession } from '../controllers/authController.js';
 import * as c from '../controllers/appController.js';
 import { protect, allow } from '../middleware/auth.js';
 import rateLimit from 'express-rate-limit';
@@ -11,6 +11,8 @@ const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).cat
 router.post('/auth/login', loginLimit, asyncRoute(login));
 router.post('/auth/logout', protect, asyncRoute(logout));
 router.get('/auth/me', protect, asyncRoute(me));
+router.get('/auth/sessions', protect, asyncRoute(listSessions));
+router.delete('/auth/sessions/:sessionId', protect, asyncRoute(revokeSession));
 router.get('/committee', protect, asyncRoute(c.committeeInfo));
 router.put('/committee', protect, allow('Admin'), asyncRoute(c.updateCommittee));
 router.get('/members', protect, allow('Admin'), asyncRoute(c.listMembers));
@@ -29,6 +31,9 @@ router.post('/loans/:id/repay', protect, allow('Admin'), asyncRoute(c.repayLoan)
 router.post('/interest', protect, allow('Admin'), asyncRoute(c.addInterest));
 router.get('/summary', protect, asyncRoute(c.summary));
 router.post('/messages', protect, asyncRoute(c.sendMessage));
+router.post('/messages/sync', protect, asyncRoute(c.syncMessages));
+router.post('/messages/receipts', protect, asyncRoute(c.receipts));
+router.post('/messages/:id/info', protect, asyncRoute(c.messageInfo));
 router.get('/messages', protect, asyncRoute(c.getMessages));
 router.get('/notifications', protect, asyncRoute(c.getNotifications));
 router.patch('/notifications/:id/read', protect, asyncRoute(c.readNotification));
