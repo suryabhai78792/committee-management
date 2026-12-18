@@ -1,6 +1,20 @@
+import { createMessageSync } from './messageSync.js';
+import { createReceiptHandlers } from './messageReceipts.js';
+import { verifySessionToken } from '../middleware/auth.js';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { User, Committee, Deposit, Loan, Interest, Transaction, Message, Notification, ActivityLog } from '../models/index.js';
+import {
+    User,
+    Committee,
+    Deposit,
+    Loan,
+    Interest,
+    Transaction,
+    Message,
+    MessageReceipt,
+    Notification,
+    ActivityLog
+} from '../models/index.js';
 import { getCommittee, logActivity, num } from '../utils/helpers.js';
 
 const safeUser = u => ({ id: u._id, name: u.name, username: u.username, email: u.email, mobile: u.mobile, role: u.role, active: u.active, monthlyInstallment: u.monthlyInstallment });
@@ -241,30 +255,426 @@ export async function summary(req, res) {
   const d = depositAgg[0] || {}, l = loanAgg[0] || {}, i = interestAgg[0] || {};
   res.json({ summary: { installment: d.installment || 0, depositLoan: d.loan || 0, interest: (d.interest || 0) + (i.total || 0), totalLoan: l.total || 0, collectedLoan: l.repaid || 0, currentLoan: (l.total || 0) - (l.repaid || 0), received: d.received || 0, back: d.back || 0, committeeBalance: (d.installment || 0) + (d.loan || 0) + (d.interest || 0) - (d.received || 0) } });
 }
+// Resolve authorized committee without creating one
+async function getMessagingCommittee(user, session = null) {
+
+    let query;
+
+    if (user.role === 'Admin') {
+
+        query = Committee.findOne({
+            admin: user._id
+        });
+
+    } else if (user.role === 'Member' && user.committee) {
+
+        query = Committee.findById(user.committee);
+
+    } else {
+
+        return null;
+
+    }
+
+    if (session) {
+        query.session(session);
+    }
+
+    return query;
+}
+
+
+export const { receipts, info: messageInfo } = createReceiptHandlers({
+    Message, MessageReceipt, User, getMessagingCommittee, verifySessionToken
+});
+
+const { baseline, sync } = createMessageSync({ Message, MessageReceipt, getMessagingCommittee });
+export const syncMessages = sync;
+
+// Send committee group message
 export async function sendMessage(req, res) {
-  const c = await getCommittee(req.user); const body = String(req.body.body || '').trim();
-  if (!body) return res.status(400).json({ message: 'Message cannot be empty' });
-  const recipient = req.user.role === 'Admin' ? req.body.recipient : (await User.findOne({ role: 'Admin' }))._id;
-  const message = await Message.create({ committee: c._id, sender: req.user._id, recipient, body });
-  if (recipient) await Notification.create({ user: recipient, title: `Message from ${req.user.name}`, body });
-  const populated = await message.populate('sender', 'name role');
-  req.app.get('io')?.to(c._id.toString()).emit('message:new', populated);
-  res.status(201).json({ message: populated });
+
+    const body =
+        typeof req.body.body === 'string'
+            ? req.body.body.trim()
+            : '';
+
+    if (!body || body.length > 2000) {
+
+        return res.status(400).json({
+            message: 'Message must contain 1 to 2000 characters'
+        });
+
+    }
+
+    // Reject old private messaging requests
+    if (req.body.recipient) {
+
+        return res.status(400).json({
+            message: 'Only committee group messaging is supported'
+        });
+
+    }
+
+    const clientMessageId = req.body.clientMessageId;
+
+    if (
+        clientMessageId !== undefined &&
+        (
+            typeof clientMessageId !== 'string' ||
+            !clientMessageId.trim() ||
+            clientMessageId.length > 128
+        )
+    ) {
+
+        return res.status(400).json({
+            message: 'Invalid client message ID'
+        });
+
+    }
+
+    const committee = await getMessagingCommittee(req.user);
+
+    if (!committee) {
+
+        return res.status(403).json({
+            message: 'Committee access unavailable'
+        });
+
+    }
+
+    const messageData = {
+        committee: committee._id,
+        sender: req.user._id,
+        type: 'group',
+        body
+    };
+
+    let duplicateFilter = null;
+
+    if (clientMessageId !== undefined) {
+
+        messageData.clientMessageId =
+            clientMessageId.trim();
+
+        duplicateFilter = {
+            committee: committee._id,
+            sender: req.user._id,
+            type: 'group',
+            clientMessageId: messageData.clientMessageId
+        };
+
+    }
+
+    const session = await mongoose.startSession();
+
+    let savedMessage;
+    let created = false;
+
+    try {
+
+        await session.withTransaction(async () => {
+
+            created = false;
+
+            if (duplicateFilter) {
+
+                const existing = await Message
+                    .findOne(duplicateFilter)
+                    .session(session);
+
+                if (existing) {
+
+                    savedMessage = existing;
+                    return;
+
+                }
+
+            }
+
+            const recipients = await User.find({
+
+                active: true,
+
+                _id: {
+                    $ne: req.user._id
+                },
+
+                $or: [
+
+                    {
+                        _id: committee.admin,
+                        role: 'Admin'
+                    },
+
+                    {
+                        committee: committee._id,
+                        role: 'Member'
+                    }
+
+                ]
+
+            }).select('_id').session(session);
+
+            const [message] = await Message.create(
+                [messageData],
+                { session }
+            );
+
+            if (recipients.length > 0) {
+
+                await MessageReceipt.insertMany(
+
+                    recipients.map(user => ({
+                        committee: committee._id,
+                        message: message._id,
+                        user: user._id,
+                        deliveredAt: null,
+                        readAt: null
+                    })),
+
+                    { session }
+
+                );
+
+            }
+
+            savedMessage = message;
+            created = true;
+
+        });
+
+    } catch (error) {
+
+        if (error.code === 11000 && duplicateFilter) {
+
+            savedMessage = await Message.findOne(
+                duplicateFilter
+            );
+
+            if (!savedMessage) {
+                throw error;
+            }
+
+            created = false;
+
+        } else {
+
+            throw error;
+
+        }
+
+    } finally {
+
+        await session.endSession();
+
+    }
+
+    if (!savedMessage) {
+        throw new Error('Message transaction returned no result');
+    }
+
+    if (savedMessage.body !== body) {
+
+        return res.status(409).json({
+            message: 'Client message ID already used'
+        });
+
+    }
+
+    const populated = await savedMessage.populate(
+        'sender',
+        'name role'
+    );
+
+    // Emit only after successful database commit
+    if (created) {
+
+        req.app.get('io')
+            ?.to(`committee:${committee._id}`)
+            .emit('message:new', populated);
+
+    }
+
+    return res.status(created ? 201 : 200).json({
+        message: populated
+    });
+
 }
+
+
+// Get latest committee group messages
 export async function getMessages(req, res) {
-  const c = await getCommittee(req.user);
-  const filter = { committee: c?._id };
-  if (req.user.role === 'Member') filter.$or = [{ sender: req.user._id }, { recipient: req.user._id }];
-  const messages = await Message.find(filter).populate('sender', 'name role').sort({ createdAt: 1 }).limit(500);
-  res.json({ messages });
+
+    const committee = await getMessagingCommittee(req.user);
+
+    if (!committee) {
+
+        return res.status(403).json({
+            message: 'Committee access unavailable'
+        });
+
+    }
+
+    const cursor = await baseline(req, committee._id);
+    const messages = await Message.find({
+
+        committee: committee._id,
+        type: 'group'
+
+    })
+        .populate('sender', 'name role')
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(500)
+        .lean();
+
+    return res.json({
+        messages: messages.reverse(), cursor,
+        committeeId: String(committee._id), userId: String(req.user._id)
+    });
+
 }
+
+
+// Get non-message notifications and unread message count
 export async function getNotifications(req, res) {
-  res.json({ notifications: await Notification.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100) });
+
+    const committee = await getMessagingCommittee(req.user);
+
+    if (!committee) {
+
+        return res.status(403).json({
+            message: 'Committee access unavailable'
+        });
+
+    }
+
+    const [notifications, unreadMessages] =
+        await Promise.all([
+
+            Notification.find({
+
+                user: req.user._id,
+
+                $or: [
+
+                    {
+                        committee: committee._id,
+                        type: {
+                            $in: ['payment', 'loan', 'system']
+                        }
+                    },
+
+                    {
+                        committee: null,
+                        type: 'system'
+                    }
+
+                ]
+
+            })
+                .sort({ createdAt: -1 })
+                .limit(100),
+
+            MessageReceipt.countDocuments({
+
+                committee: committee._id,
+                user: req.user._id,
+                readAt: null
+
+            })
+
+        ]);
+
+    return res.json({
+        notifications,
+        unreadMessages
+    });
+
 }
+
+
+// Mark an authorized notification as read
 export async function readNotification(req, res) {
-  const n = await Notification.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, { readAt: new Date() }, { new: true });
-  if (!n) return res.status(404).json({ message: 'Notification not found' });
-  res.json({ notification: n });
+
+    if (!mongoose.isValidObjectId(req.params.id)) {
+
+        return res.status(400).json({
+            message: 'Invalid notification ID'
+        });
+
+    }
+
+    const committee = await getMessagingCommittee(req.user);
+
+    if (!committee) {
+
+        return res.status(403).json({
+            message: 'Committee access unavailable'
+        });
+
+    }
+
+    const filter = {
+
+        _id: req.params.id,
+        user: req.user._id,
+
+        $or: [
+
+            {
+                committee: committee._id,
+                type: {
+                    $in: ['payment', 'loan', 'system']
+                }
+            },
+
+            {
+                committee: null,
+                type: 'system'
+            }
+
+        ]
+
+    };
+
+    let notification = await Notification.findOneAndUpdate(
+
+        {
+            ...filter,
+            readAt: null
+        },
+
+        {
+            $set: {
+                readAt: new Date()
+            }
+        },
+
+        {
+            new: true
+        }
+
+    );
+
+    if (!notification) {
+
+        notification = await Notification.findOne(filter);
+
+    }
+
+    if (!notification) {
+
+        return res.status(404).json({
+            message: 'Notification not found'
+        });
+
+    }
+
+    return res.json({
+        notification
+    });
+
 }
 export async function history(req, res) {
   const c = await getCommittee(req.user);
