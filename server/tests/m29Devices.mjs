@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { Message, MessageReceipt, User, Committee } from '../models/index.js';
 
 // Only called by m29Replica with its own loopback server and disposable sessions.
-export async function browser({ origin, a, b, b2, c, api, send, until, historyGets, group, member, io }) {
+export async function browser({ origin, a, b, b2, c, api, send, until, historyGets, group, member, io, password }) {
     assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     const clean = [];
     async function device(user, mobile = false) {
@@ -68,13 +68,13 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
                 { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } :
                 { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
             if (mobile) await cmd('Emulation.setTouchEmulationEnabled', { enabled: true });
-            if (first) {
+            if (first && user) {
                 await cmd('Page.navigate', { url: origin + '/manifest.webmanifest' });
                 await wait('location.origin === ' + JSON.stringify(origin), 'origin');
                 await evaluate('localStorage.setItem("committee_token",' + JSON.stringify(user.token) + ')');
             }
-            await cmd('Page.navigate', { url: origin + '/messages' });
-            await wait('document.querySelector(".chat-compose input")', 'chat');
+            await cmd('Page.navigate', { url: origin + (user ? '/messages' : '/login') });
+            await wait(user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
             const write = async text => {
                 await evaluate('document.querySelector(".chat-compose input").focus()');
                 await cmd('Input.insertText', { text });
@@ -88,6 +88,11 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
         return tab(true);
     }
     try {
+        if (['--login-baseline', '--account-ui'].includes(process.argv[4])) {
+            const { testLogin } = await import('./accountBrowser.mjs');
+            return await testLogin({ device, api, a, b, b2, password, origin, until,
+                baseline: process.argv[4] === '--login-baseline' });
+        }
         const admin = await device(a);
         const mobile = await device(b, true);
         const text = value => 'document.body.innerText.includes(' + JSON.stringify(value) + ')';

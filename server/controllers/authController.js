@@ -1,5 +1,6 @@
 
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
 import { User, Session } from '../models/index.js';
@@ -84,7 +85,7 @@ export async function login(req, res) {
 
   const expiresAt = new Date(decoded.exp * 1000);
 
-  await Session.create({
+  const sessionData = {
     user: user._id,
     sessionId,
     deviceId: currentDeviceId,
@@ -102,7 +103,25 @@ export async function login(req, res) {
     lastSeenAt: new Date(),
     expiresAt,
     revokedAt: null
-  });
+  };
+
+  if (role === 'Member') {
+    // Serialize session creation with password changes on the same User document.
+    // On transaction retry the password checked by bcrypt must still be current.
+    const accepted = await mongoose.connection.transaction(async session => {
+      const result = await User.updateOne({
+        _id: user._id, role, active: true, password: user.password
+      }, { $inc: { __v: 1 } }, { session, timestamps: false });
+      if (!result.matchedCount) return false;
+      await Session.create([sessionData], { session });
+      return true;
+    });
+    if (!accepted) {
+      return res.status(401).json({ message: 'Invalid login details or selected role' });
+    }
+  } else {
+    await Session.create(sessionData);
+  }
 
   return res.json({
     token,

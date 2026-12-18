@@ -1,10 +1,12 @@
 import { createMessageSync } from './messageSync.js';
 import { createReceiptHandlers } from './messageReceipts.js';
 import { verifySessionToken } from '../middleware/auth.js';
+import { disconnectRevokedSession } from '../socket/sessionDisconnect.js';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
     User,
+    Session,
     Committee,
     Deposit,
     Loan,
@@ -107,13 +109,52 @@ export async function addMember(req, res) {
   res.status(201).json({ member: safeUser(user) });
 }
 export async function updateMember(req, res) {
-  const c = await getCommittee(req.user);
-  const member = await User.findOne({ _id: req.params.id, role: 'Member', committee: c?._id });
-  if (!member) return res.status(404).json({ message: 'Member not found' });
-  for (const key of ['name', 'mobile', 'email', 'username', 'active']) if (req.body[key] !== undefined) member[key] = req.body[key];
-  if (req.body.monthlyInstallment !== undefined) member.monthlyInstallment = num(req.body.monthlyInstallment);
-  if (req.body.password) member.password = await bcrypt.hash(req.body.password, 12);
-  await member.save(); res.json({ member: safeUser(member) });
+  if (req.user.role !== 'Admin') return res.status(403).json({ message: 'Access denied' });
+  const notFound = () => res.status(404).json({ message: 'Member not found' });
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return notFound();
+  const committee = await Committee.findOne({ admin: req.user._id }).select('_id');
+  if (!committee) return notFound();
+  const filter = { _id: req.params.id, role: 'Member', committee: committee._id };
+  const body = req.body || {};
+  const changing = Object.hasOwn(body, 'password') || Object.hasOwn(body, 'confirmPassword');
+  const changes = {};
+  for (const key of ['name', 'mobile', 'email', 'username', 'active']) {
+    if (body[key] !== undefined) changes[key] = body[key];
+  }
+  if (body.monthlyInstallment !== undefined) changes.monthlyInstallment = num(body.monthlyInstallment);
+  const update = session => User.findOneAndUpdate(filter, { $set: changes },
+    { session, new: true, runValidators: true });
+  if (!changing) {
+    const member = await update(null);
+    return member ? res.json({ member: safeUser(member) }) : notFound();
+  }
+
+  const { password, confirmPassword } = body;
+  if (typeof password !== 'string' || password.length < 8 || !password.trim() ||
+      Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ message: 'Use at least 8 characters and at most 72 UTF-8 bytes.' });
+  }
+  if (password !== confirmPassword) {
+    return res.status(400).json({ message: 'Passwords do not match.' });
+  }
+  if (!await User.exists(filter)) return notFound();
+  changes.password = await bcrypt.hash(password, 12);
+  const result = await mongoose.connection.transaction(async session => {
+    if (!await Committee.exists({ _id: committee._id, admin: req.user._id }).session(session)) return null;
+    const member = await update(session);
+    if (!member) return null;
+    const active = { user: member._id, revokedAt: null };
+    const sessions = await Session.find(active).select('sessionId').session(session).lean();
+    await Session.updateMany(active, { $set: { revokedAt: new Date() } }, { session });
+    return { member, sessions };
+  });
+  if (!result) return notFound();
+
+  // Never disconnect before commit. Each room belongs to a revoked session only.
+  const io = req.app.get('io');
+  await Promise.all(result.sessions.map(({ sessionId }) =>
+    disconnectRevokedSession(io, sessionId, 'password_reset')));
+  return res.json({ member: safeUser(result.member) });
 }
 export async function deleteMember(req, res) {
   const c = await getCommittee(req.user);

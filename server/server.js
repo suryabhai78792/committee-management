@@ -58,7 +58,8 @@ app.use(express.json({
 }));
 
 app.use(mongoSanitize());
-app.use(morgan('dev'));
+morgan.token('path-only', req => req.path);
+app.use(morgan(':method :path-only :status :response-time ms'));
 
 
 // Health Check
@@ -78,13 +79,15 @@ setupSocket(io);
 
 
 // Error Handler
-app.use((err, _req, res, _next) => {
-  console.error(err);
+app.use((err, req, res, _next) => {
+  // Parser and ODM errors can contain submitted secrets. Never log the request or error object.
+  console.error('Request failed', err.status || 500);
 
+  const sensitive = /^\/api\/(auth|members)(\/|$)/i.test(req.path);
   res.status(err.status || 500).json({
     message:
       err.status && err.status < 500
-        ? err.message
+        ? (sensitive ? 'Invalid request' : err.message)
         : 'Server error'
   });
 });

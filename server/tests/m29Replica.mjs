@@ -109,6 +109,11 @@ async function run() {
     }
     const login = user => api(null, 'auth/login', { username: user.username, role: user.role, password });
     const [a, b, c, b2] = await Promise.all([admin, member, other, member].map(login));
+    if (process.argv[4] === '--account-api') {
+        stage = 'account API';
+        const { testAccounts } = await import('./accountApi.mjs');
+        return testAccounts({ a, b, c, b2, member, group, password, api, io, until, origin });
+    }
     const send = (auth, body, clientMessageId = randomUUID(), code = 201) =>
         api(auth, 'messages', { body, clientMessageId }, code);
     const sync = async (cursor, extra = {}) => {
@@ -119,7 +124,7 @@ async function run() {
     if (dist) {
         stage = 'browser';
         const { browser } = await import('./m29Devices.mjs');
-        return browser({ origin, a, b, b2, c, api, send, until, group, member, io, historyGets: () => historyGets });
+        return browser({ origin, a, b, b2, c, api, send, until, group, member, io, password, historyGets: () => historyGets });
     }
     stage = 'rollback';
     const db = mongoose.connection.db;

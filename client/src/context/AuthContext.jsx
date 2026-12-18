@@ -10,6 +10,7 @@ import {
 
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
+import { validateLogin } from '../utils/loginFeedback.js';
 
 import {
   getDeviceId,
@@ -229,6 +230,7 @@ export function AuthProvider({ children }) {
       throw new Error('Login request was superseded');
     }
 
+    validateLogin(data, credentials.role);
     await queryClient.cancelQueries();
 
     if (version !== authVersion.current) {
