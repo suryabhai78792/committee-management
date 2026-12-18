@@ -58,7 +58,7 @@ export function createRetry({ scope, authorized, run, send, warn, cleanupPending
         if (!allowed()) return retry.at;
         let failure;
         try {
-            if (await send({ body, clientMessageId }, allowed)) {
+            if (await send({ body, clientMessageId, ...(row.replyTo && { replyTo: row.replyTo }) }, allowed)) {
                 // Cache reconciliation is queued before the next storage transaction.
                 return now();
             }

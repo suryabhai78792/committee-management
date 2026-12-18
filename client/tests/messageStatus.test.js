@@ -21,9 +21,9 @@ const http = status => ({ response: { status } });
 
 test('ST01 icons, labels and tooltips including synthetic Delivered and Read fixtures', () => {
     for (const [status, icon, color] of [
-        ['Pending', 'clock', '#e5e7eb'], ['Sent', 'check', '#e5e7eb'],
-        ['Delivered', 'check-check', '#e5e7eb'], ['Read', 'check-check', '#86efac'],
-        ['Failed', '(circle-alert|alert-circle)', '#fca5a5']
+        ['Pending', 'clock', 'var(--msg-muted'], ['Sent', 'check', 'var(--msg-muted'],
+        ['Delivered', 'check-check', 'var(--msg-muted'], ['Read', 'check-check', 'var(--msg-read'],
+        ['Failed', '(circle-alert|alert-circle)', 'var(--msg-error']
     ]) {
         const html = render(status);
         assert.match(html, new RegExp('lucide-' + icon + '(?:"| )'));

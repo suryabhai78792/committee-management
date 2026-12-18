@@ -89,8 +89,9 @@ function validRetry(retry) {
 function valid(row, userId, committeeId) {
     return row?.userId === userId && row.committeeId === committeeId &&
         row.state === 'pending' &&
-        (Object.hasOwn(row, 'retry') ? Object.keys(row).length === 7 && validRetry(row.retry)
-            : Object.keys(row).length === 6) &&
+        Object.keys(row).length === 6 + Number(Object.hasOwn(row, 'retry')) + Number(Object.hasOwn(row, 'replyTo')) &&
+        (!Object.hasOwn(row, 'retry') || validRetry(row.retry)) &&
+        (!Object.hasOwn(row, 'replyTo') || (typeof row.replyTo === 'string' && /^[a-f0-9]{24}$/.test(row.replyTo))) &&
         typeof row.clientMessageId === 'string' &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.clientMessageId) &&
         typeof row.body === 'string' && row.body.length > 0 && row.body.length <= 2000 &&
@@ -159,11 +160,11 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
         })
     });
 
-    async function submit(body) {
+    async function submit(body, replyTo) {
         if (!current() || snapshot.busy || !body || body.length > 2000) return false;
         update({ busy: true, error: null });
         try {
-            const row = { userId, committeeId, clientMessageId: uuid(), body,
+            const row = { userId, committeeId, clientMessageId: uuid(), body, ...(replyTo && { replyTo }),
                 createdAt: new Date().toISOString(), state: 'pending' };
             if (!valid(row, userId, committeeId)) throw new Error('Invalid submission');
             await queue(async () => {
@@ -185,9 +186,9 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
         }
     }
 
-    async function dispatch({ body, clientMessageId }) {
+    async function dispatch({ body, clientMessageId, replyTo }) {
         try {
-            await send({ body, clientMessageId });
+            await send({ body, clientMessageId, ...(replyTo && { replyTo }) });
         } catch {
             // A socket confirmation may already have arrived. Otherwise the row stays pending.
         } finally {
@@ -201,9 +202,10 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
             m.committee === committeeId && m.type === 'group' && m.clientMessageId);
         if (!own.length) return;
         return queue(async () => {
-            const confirmed = new Map(own.map(m => [m.clientMessageId, m.body]));
+            const confirmed = new Map(own.map(m => [m.clientMessageId, m]));
             for (const row of snapshot.rows) {
-                if (!current() || confirmed.get(row.clientMessageId) !== row.body) continue;
+                const match = confirmed.get(row.clientMessageId);
+                if (!current() || match?.body !== row.body || match.replyTo !== row.replyTo) continue;
                 update({ rows: snapshot.rows.filter(item => item !== row) });
                 try {
                     await store.remove(row);

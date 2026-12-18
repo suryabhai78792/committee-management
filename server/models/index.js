@@ -99,6 +99,11 @@ const transactionSchema = new Schema({
 
 
 const messageSchema = new Schema({
+  replyTo: { type: Schema.Types.ObjectId, ref: 'Message' },
+  revision: Number,
+  editedAt: Date,
+  deletedAt: Date,
+  submissionDigest: { type: String, select: false },
   committee: {
     type: Schema.Types.ObjectId,
     ref: 'Committee',

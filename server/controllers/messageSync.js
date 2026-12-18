@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import { aggregate } from './messageReceipts.js';
+import { withQuotes } from './messageActions.js';
 
 const { BSON } = mongoose.mongo;
 const secret = randomBytes(32);
@@ -174,7 +175,7 @@ export function createMessageSync({ Message, MessageReceipt, getMessagingCommitt
             }).readConcern('majority').populate('sender', 'name role').lean() : [];
             if (found.length !== keys.length) throw new Error('Incomplete history');
             const indexed = new Map(found.map(row => [String(row._id), row]));
-            const messages = page.ids.map(id => indexed.get(id));
+            const messages = await withQuotes(page.ids.map(id => indexed.get(id)), cid);
             const own = found.filter(m => String(m.sender?._id) === String(uid));
             const groups = new Map(own.map(m => [String(m._id), []]));
             if (own.length) {

@@ -1,4 +1,5 @@
 import { MessageProvider } from './context/MessageContext';
+import './messaging.css';
 
 import {
     BrowserRouter,
@@ -142,6 +143,8 @@ function Shell() {
             />
 
 
+            <Route path="/messages" element={<Guard><Messages /></Guard>} />
+
             <Route
                 element={
                     <Guard>
@@ -181,11 +184,6 @@ function Shell() {
                     element={<History />}
                 />
 
-
-                <Route
-                    path="/messages"
-                    element={<Messages />}
-                />
 
 
                 <Route

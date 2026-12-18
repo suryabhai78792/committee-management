@@ -95,6 +95,10 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
         }
         const admin = await device(a);
         const mobile = await device(b, true);
+        if (process.argv[4] === '--mui') {
+            const { checkUI } = await import('./messagingUI.mjs');
+            return await checkUI({ admin, mobile, a, b, c, api, member, group, historyGets, origin, send, until });
+        }
         const text = value => 'document.body.innerText.includes(' + JSON.stringify(value) + ')';
         const status = name => 'document.querySelector(\'.mine [aria-label="' + name + '"]\')';
         if (process.argv[4] === '--compatibility') {
@@ -155,6 +159,8 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
             await touch('touchStart');
             await delay(750);
             await touch('touchEnd');
+            await mobile.wait('document.querySelector("[aria-label=Info]:enabled")', 'selected');
+            await mobile.evaluate('document.querySelector("[aria-label=Info]").click()');
             await mobile.wait('document.querySelector("dialog[open] strong")?.textContent === "admin"', 'recipient identity');
             assert(await mobile.evaluate('document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth'));
             await mobile.evaluate('document.querySelector("dialog button").click()');
@@ -185,17 +191,25 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
                 await delay(750);
                 await view.cmd('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             }
+            await view.wait('document.querySelector("[aria-label=Info]:enabled")', 'selected');
+            await view.evaluate('document.querySelector("[aria-label=Info]").click()');
             await view.wait('document.querySelector("dialog[open] strong")', 'info');
             await view.evaluate('document.querySelector("dialog button").click()');
+            await view.wait('!document.querySelector("dialog")', 'conversation');
+            await view.evaluate('document.querySelector("[aria-label=\'Cancel selection\']").click()');
         }
         console.log('PASS IN01 IN03 IN09 desktop and mobile viewport, bidirectional live, visible reads and info');
-        await mobile.evaluate('document.querySelector("[aria-label=Profile]").click()');
-        await mobile.wait('document.querySelector(".drawer-overlay")', 'drawer');
+        await mobile.evaluate('document.querySelector(".mine").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true}))');
+        await mobile.wait('document.querySelector("[aria-label=Info]:enabled")', 'selection');
+        await mobile.evaluate('document.querySelector("[aria-label=Info]").click()');
+        await mobile.wait('document.querySelector("dialog[open]")', 'info overlay');
         await admin.write('obscured');
-        await mobile.wait('document.querySelector(\'[aria-label="Messages, 1 unread"]\')', 'unread badge');
+        await mobile.wait(text('obscured'), 'incoming under Info');
+        await until(async () => (await api(b, 'notifications')).unreadMessages === 1);
         await admin.wait('document.querySelector(".mine:last-of-type [aria-label=Delivered]") || document.querySelector(".mine [aria-label=Delivered]")', 'delivered');
-        await mobile.evaluate('document.querySelector(".drawer-overlay").click()');
-        await mobile.wait('!document.querySelector(\'[aria-label="Messages, 1 unread"]\')', 'visible read');
+        await mobile.evaluate('document.querySelector("dialog button").click()');
+        await until(async () => (await api(b, 'notifications')).unreadMessages === 0);
+        await mobile.evaluate('document.querySelector("[aria-label=\'Cancel selection\']").click()');
         console.log('PASS IN03 obscured chat stays unread until visible');
         const tab = await mobile.another();
         await tab.wait(text('obscured'), 'second tab initial history');
@@ -262,6 +276,8 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
         assert.equal(historyGets(), idle);
         assert(connected(a) && connected(b2));
         console.log('PASS IN08 60s stable real browser idle, zero extra history GET');
+        await second.evaluate('document.querySelector("[aria-label=\'Back to Home\']").click()');
+        await second.wait('document.querySelector("[aria-label=Profile]")', 'Home');
         await second.evaluate('document.querySelector("[aria-label=Profile]").click()');
         await second.wait('document.querySelector(".logout")', 'logout button');
         await second.evaluate('document.querySelector(".logout").click()');

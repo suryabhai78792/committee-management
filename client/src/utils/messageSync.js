@@ -35,7 +35,11 @@ export function createRecovery({ api, key, read, write, merge, patch, outbox, re
         if (merged.conflict) throw new Error('Recovery conflict');
         const messages = patch(merged.messages, page.statuses, key[1], key[4]);
         const changes = older ? { older: messages, hasOlder: page.more } : { messages };
-        if (!older && before.older) changes.older = patch(before.older, page.statuses, key[1], key[4]);
+        if (!older && before.older) {
+            const updated = merge(before.older, page.messages, key[4], true, true);
+            if (updated.conflict) throw new Error('Earlier message conflict');
+            changes.older = patch(updated.messages, page.statuses, key[1], key[4]);
+        }
         write(changes);
         // Even rows outside the newest 500 must reach the Outbox and receipt pipeline.
         await outbox?.reconcile(page.messages);

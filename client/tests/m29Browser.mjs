@@ -17,7 +17,7 @@ const bundle = await build({
     } }]
 });
 const js = bundle.outputFiles[0].contents;
-const css = readFileSync('src/styles.css');
+const css = readFileSync('src/styles.css', 'utf8') + '\n' + readFileSync('src/messaging.css', 'utf8');
 const path = '/' + randomUUID();
 const result = Promise.withResolvers();
 const server = createServer((req, res) => {

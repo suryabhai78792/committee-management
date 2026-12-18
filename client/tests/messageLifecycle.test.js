@@ -137,6 +137,9 @@ test('MSG-003/012 page and provider have no polling or post-send history reload'
     const page = await source('pages/Messages.jsx');
     const provider = await source('context/MessageContext.jsx');
     assert.doesNotMatch(page + provider, /setInterval|refetchInterval|api\.get\(/);
-    assert.doesNotMatch(page.slice(page.indexOf('async function send'), page.indexOf('<div className="chat">')), /\.load\(|refetch\(/);
+    const send = page.indexOf('async function send');
+    const markup = page.indexOf('<div className="chat"', send);
+    assert(send > 0 && markup > send);
+    assert.doesNotMatch(page.slice(send, markup), /\.load\(|refetch\(/);
     assert.doesNotMatch(provider, /socket\.io-client|\.connect\(/);
 });

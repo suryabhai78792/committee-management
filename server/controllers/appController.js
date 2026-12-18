@@ -1,4 +1,5 @@
 import { createMessageSync } from './messageSync.js';
+import { actionHandler, digest, messageId, withQuotes } from './messageActions.js';
 import { createReceiptHandlers } from './messageReceipts.js';
 import { verifySessionToken } from '../middleware/auth.js';
 import { disconnectRevokedSession } from '../socket/sessionDisconnect.js';
@@ -396,6 +397,10 @@ export async function sendMessage(req, res) {
         body
     };
 
+    if (req.body.replyTo !== undefined) {
+        if (!messageId(req.body.replyTo)) return res.status(400).json({ message: 'Invalid reply' });
+        messageData.replyTo = req.body.replyTo;
+    }
     let duplicateFilter = null;
 
     if (clientMessageId !== undefined) {
@@ -437,6 +442,10 @@ export async function sendMessage(req, res) {
                 }
 
             }
+
+            if (messageData.replyTo && !await Message.exists({
+                _id: messageData.replyTo, committee: committee._id, type: 'group', deletedAt: null
+            }).session(session)) return;
 
             const recipients = await User.find({
 
@@ -517,10 +526,14 @@ export async function sendMessage(req, res) {
     }
 
     if (!savedMessage) {
+        if (messageData.replyTo) return res.status(404).json({ message: 'Reply target unavailable' });
         throw new Error('Message transaction returned no result');
     }
 
-    if (savedMessage.body !== body) {
+    const replay = !created && !!savedMessage.revision;
+    const sameBody = replay ? await Message.exists({ _id: savedMessage._id, submissionDigest: digest(body) })
+        : savedMessage.body === body;
+    if (!sameBody || String(savedMessage.replyTo || '') !== (messageData.replyTo || '')) {
 
         return res.status(409).json({
             message: 'Client message ID already used'
@@ -533,10 +546,15 @@ export async function sendMessage(req, res) {
         'name role'
     );
 
-    // Emit only after successful database commit
-    if (created) {
+    const [message] = await withQuotes([populated], committee._id);
+    if (created) await broadcast(req.app.get('io'), committee, 'message:new', message);
+    return res.status(created ? 201 : 200).json({ message, ...(replay && { replay: true }) });
+}
 
-        const io = req.app.get('io');
+export const changeMessages = actionHandler(getMessagingCommittee, broadcast);
+
+// Only after commit. Recheck every connected recipient for new and changed records.
+async function broadcast(io, committee, event, payload) {
         if (io) {
             const room = 'committee:' + committee._id;
             const namespace = io.of('/');
@@ -554,19 +572,13 @@ export async function sendMessage(req, res) {
                         socket.disconnect(true);
                         return;
                     }
-                    if (socket.connected && socket.data.ready) socket.emit('message:new', populated);
+                    if (socket.connected && socket.data.ready) socket.emit(event, payload);
                 } catch {
                     // Force reauthorization and gap recovery after temporary validation failure.
                     socket.disconnect(true);
                 }
             }));
         }
-
-    }
-
-    return res.status(created ? 201 : 200).json({
-        message: populated
-    });
 
 }
 
@@ -597,7 +609,7 @@ export async function getMessages(req, res) {
         .lean();
 
     return res.json({
-        messages: messages.reverse(), cursor,
+        messages: await withQuotes(messages.reverse(), committee._id), cursor,
         committeeId: String(committee._id), userId: String(req.user._id)
     });
 

@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Messages from '../src/pages/Messages.jsx';
 import { bindMessages } from '../src/utils/messageCache.js';
@@ -67,7 +68,7 @@ async function run() {
     feed.live(row);
     check(read().messages.includes(prev) && read().messages.length === 2, 'duplicate');
     const root = createRoot(select('#root'));
-    root.render(<QueryClientProvider client={client}><Messages /></QueryClientProvider>);
+    root.render(<QueryClientProvider client={client}><MemoryRouter><Messages /></MemoryRouter></QueryClientProvider>);
     await waitFor(() => select('.mine [aria-label="Sent"]'), 'sent label');
     const idle = performance.now();
     for (const width of [1100, 360]) {
@@ -78,9 +79,13 @@ async function run() {
         mine.dispatchEvent(width === 360
             ? new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true })
             : new MouseEvent('contextmenu', { bubbles: true }));
+        await waitFor(() => select('[aria-label="Info"]:enabled'), 'selection toolbar');
+        select('[aria-label="Info"]').click();
         await waitFor(() => select('dialog[open] strong'), 'recipient dialog');
         select('dialog button').click();
         await waitFor(() => !select('dialog'), 'close');
+        select('[aria-label="Cancel selection"]').click();
+        await waitFor(() => !select('.selected'), 'clear selection');
     }
     client.setQueryData(feed.key, { ...read(), syncError: true });
     await waitFor(() => select('[role="alert"]')?.textContent.includes('Retry sync'), 'recovery alert');

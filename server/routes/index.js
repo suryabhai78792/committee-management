@@ -31,6 +31,7 @@ router.post('/loans/:id/repay', protect, allow('Admin'), asyncRoute(c.repayLoan)
 router.post('/interest', protect, allow('Admin'), asyncRoute(c.addInterest));
 router.get('/summary', protect, asyncRoute(c.summary));
 router.post('/messages', protect, asyncRoute(c.sendMessage));
+router.post('/messages/actions', protect, asyncRoute(c.changeMessages));
 router.post('/messages/sync', protect, asyncRoute(c.syncMessages));
 router.post('/messages/receipts', protect, asyncRoute(c.receipts));
 router.post('/messages/:id/info', protect, asyncRoute(c.messageInfo));
