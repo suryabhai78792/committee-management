@@ -1,3 +1,4 @@
+import {Expandable} from '../components/Language';
 import {Label} from '../components/Language';
 import {usePage,usePayments} from '../services/queryKeys';
 import {LanguageSetting} from '../components/Language';
@@ -54,14 +55,14 @@ function CommitteeNotice(){
     }catch(err){setMessage(err.response?.data?.message||'Check delivery before retrying')}
     finally{setBusy(false)}
   }
-  return <details className="card"><summary><Label en="Committee notice"/></summary>
+  return <Expandable className="card"><summary><Label en="Committee notice"/></summary>
     <form className="stack" onSubmit={send}>
       <label className="field"><Label en="Title"/><input required name="title" maxLength={90}/></label>
       <label className="field"><Label en="Message"/><textarea required name="body" maxLength={600}/></label>
       <button disabled={busy} className="primary"><Label en="Send to this committee"/></button>
       <span role="status"><Label en={message}/></span>
     </form>
-  </details>;
+  </Expandable>;
 }
 
 export function SettingsPage(){

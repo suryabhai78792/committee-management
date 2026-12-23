@@ -1,4 +1,4 @@
-import {Label,useLanguage} from '../components/Language';
+import {Label} from '../components/Language';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { skipToken, useQuery } from '@tanstack/react-query';
@@ -40,7 +40,7 @@ export default function Messages() {
 }
 
 function Chat({ feed }) {
-    const {mode}=useLanguage();
+
     const navigate = useNavigate();
     const { hash } = useLocation();
     const { data } = useQuery({ queryKey: feed.key, queryFn: skipToken });
@@ -132,7 +132,7 @@ function Chat({ feed }) {
     }
     async function remove() {
         const prompt='Delete ' + selected.length + ' selected message(s) for everyone?';
-        if (busy || !allowed.remove || !window.confirm(mode==='both'?'चुने गए '+selected.length+' संदेश सभी के लिए हटाएँ?\n'+prompt:prompt)) return;
+        if (busy || !allowed.remove || !window.confirm(prompt)) return;
         if (await change('delete', selected)) {
             if (keys.includes(draft?.row._id)) clearDraft();
             cancel();
@@ -206,7 +206,7 @@ function Chat({ feed }) {
             <Tool label="Cancel draft" icon={X} onClick={clearDraft}/>
         </div>}
         <form className="chat-compose" onSubmit={send}>
-            <input ref={input} placeholder={mode==='en'?'Type message...':'संदेश लिखें · Type message...'} aria-label="Message" value={body}
+            <input ref={input} placeholder="Type message..." aria-label="Message" value={body}
                 maxLength={2000} readOnly={busy} onChange={event => setBody(event.target.value)}/>
             <button type="submit" aria-label={editing ? 'Save edit' : 'Send'} disabled={busy || !body.trim()}>
                 {editing ? <Check size={20}/> : <Send size={19}/>}

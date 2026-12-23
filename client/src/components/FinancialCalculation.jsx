@@ -1,4 +1,4 @@
-import {Label} from './Language';
+import {Label,LanguageScope} from './Language';
 import {amount} from '../universal-ui/utils/formatAmount';
 const month=(period,language)=>new Date(period+'-01T00:00:00Z').toLocaleDateString(language,{month:'long',year:'numeric',timeZone:'UTC'});
 
@@ -30,14 +30,17 @@ export function FinancialCalculation({bill:b,embedded=false}){
     return <section className={embedded?'calculation embedded-calculation':'card calculation'}>
         <h3><Label hi="देय राशि का विवरण" en="Payable Amount Details"/></h3>
         <Row hi="मासिक किस्त" en="Current installment" main={b.installment}/>
-        <Row hi={'वर्तमान ब्याज · '+b.rate+'%'} en={'Interest on '+amount(b.basis)} main={b.charge}/>
+        {embedded
+            ? <Row kind="loan-interest" hi={`लोन का ब्याज (${amount(b.basis)} × ${b.rate}%)`}
+                en={`Loan Interest (${amount(b.basis)} × ${b.rate}%)`} main={b.charge}/>
+            : <Row hi={'वर्तमान ब्याज · '+b.rate+'%'} en={'Interest on '+amount(b.basis)} main={b.charge}/>}
         <OutstandingInterest rows={b.arrears} total={b.previous}/>
         <Row hi={'विलंब शुल्क · '+b.late+' दिन'} en={(embedded?'Fine · ':'')+b.late+' late days × '+amount(b.daily)} main={b.fine}/>
         <Row kind="minimum" hi="न्यूनतम देय" en="Minimum payable" main={b.minimum}/>
     </section>;
 }
 export function PaymentDetails({bill:b,children}){
-    return <div className="stack payment">
+    return <LanguageScope kind={b.id?'hi':'both'}><div className="stack payment">
         <header className="card bill-title"><h2>{b.id?<Label hi="जमा रसीद" en="Deposit Receipt"/>:<Label hi="जमा दर्ज करें" en="Add Deposit Record"/>}</h2>
             {b.id && <small>{b.committeeName} · {b.id}</small>}
         </header>
@@ -53,5 +56,5 @@ export function PaymentDetails({bill:b,children}){
             <Row hi="शेष ऋण" en="Remaining loan" main={b.remaining}/>
             <Row hi="कुल प्राप्त" en="Total received" main={b.total} kind="minimum"/>
         </section>}
-    </div>;
+    </div></LanguageScope>;
 }

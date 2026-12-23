@@ -143,7 +143,7 @@ function Selection({hint,children}) {
         {list?.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}
     </select>;
     if (!active) return <main className="card stack">
-        <h2><Label en={list ? 'Select committee' : 'Checking access…'}/></h2>
+        <h2>{list ? 'Select committee' : 'Checking access…'}</h2>
         {list?.length ? picker : list && (user.role==='Admin' ? <CreateCommittee quota={quota} refresh={refresh}/> : <Label en="No committee available"/>)}
         {error && <p role="alert"><Label en={error}/></p>}
         <button onClick={()=>{void refresh()}}><Label en="Retry"/></button>

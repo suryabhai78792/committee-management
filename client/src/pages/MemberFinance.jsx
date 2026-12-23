@@ -11,7 +11,7 @@ export default function MemberFinance({detail,close}){
     const [value,set]=useState('');
     const [error,fail]=useState('');
     const [busy,working]=useState(false);
-    const {info,personal,rate}=query.data||{};
+    const {info,personal}=query.data||{};
     const request=info?.request;
     const active=!value || Number(value)===Number(request?.amount);
     async function post(path,body){
@@ -24,7 +24,7 @@ export default function MemberFinance({detail,close}){
     return <div className="stack loan-actions">
         <button className="primary" onClick={close}><Label en="← Members"/></button>
         <h2>{detail.member.name}</h2>
-        {personal?<><PersonalCards data={personal} rate={rate} admin/>
+        {personal?<><PersonalCards data={personal} admin/>
             <section className="card stack">
                 <h3><Label hi="ऋण स्वीकृति · वर्ष" en="Loan approval · Year"/> {info.year}</h3>
                 <p><Label en="Limit"/> {amount(info.limit)} · <Label en="Eligible"/> {amount(info.eligible)}</p>

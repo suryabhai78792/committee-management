@@ -6,6 +6,34 @@ import {usePage,usePayments} from '../services/queryKeys';
 import {PaymentDetails} from '../components/FinancialCalculation';
 import {Label} from '../components/Language';
 import {amount} from './FinancialReport';
+import {ChevronLeft,ChevronRight,Plus,ReceiptText} from 'lucide-react';
+
+const columns=[['monthly','Monthly','किस्त'],['loan','Loan','ऋण वापसी'],['interest','Interest','ब्याज'],['fine','Fine','जुर्माना'],['total','Total','कुल']];
+function Register({period,change}){
+    const [year,month]=period.split('-').map(Number);
+    const query=usePage('/deposits',{year,month});
+    const {register,deposits}=query.data||{};
+    const date=offset=>new Date(Date.UTC(year,month-1+offset,1));
+    const move=offset=>change(date(offset).toISOString().slice(0,7));
+    return <>
+        <div className="month-bar">
+            <button aria-label="Previous month" onClick={()=>move(-1)}><ChevronLeft/></button>
+            <b>{date(0).toLocaleDateString('en-IN',{month:'long',year:'numeric',timeZone:'UTC'})}</b>
+            <button aria-label="Next month" onClick={()=>move(1)}><ChevronRight/></button>
+        </div>
+        {query.isError?<button onClick={()=>query.refetch()}><Label en="Retry"/></button>:!register?<p>Loading…</p>:<>
+            <div className="table-wrap" role="region" tabIndex={0} aria-label="Monthly register"><table><thead><tr><th>SN</th><th><Label en="Name" hi="नाम"/></th>
+                {columns.map(([key,en,hi])=><th key={key}><Label en={en} hi={hi}/></th>)}</tr></thead>
+                <tbody>{deposits.map((d,i)=><tr key={d._id}><td>{i+1}</td><td>{d.member?.name??d.receipt?.name??'—'}</td>
+                    {columns.map(([key])=><td key={key}>{amount(register.entries[i][key])}</td>)}</tr>)}
+                {!deposits.length&&<tr><td colSpan={7} className="empty"><Label en="No records for this month" hi="इस महीने कोई रिकॉर्ड नहीं"/></td></tr>}</tbody>
+                <tfoot><tr><th colSpan={2}><Label en="Total" hi="कुल"/></th>{columns.map(([key])=><th key={key}>{amount(register.totals[key])}</th>)}</tr></tfoot>
+            </table></div>
+            <div className="summary-strip">{[['back','Back','वापस'],['received','Received','प्राप्त'],['total','Total','कुल']].map(([key,en,hi])=>
+                <span key={key}><Label en={en} hi={hi}/> <b>{amount(register.totals[key])}</b></span>)}</div>
+        </>}
+    </>;
+}
 
 function paise(value){
     if(!/^\d{1,12}(\.\d{1,2})?$/.test(value))return null;
@@ -60,6 +88,8 @@ export default function Deposit(){
     const [posting,setPosting]=useState(false);
     const [notice,setNotice]=useState('');
     const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    const [period,change]=useState(today.slice(0,7));
+    const [expense,toggle]=useState(false);
     async function post(event){
         event.preventDefault();
         if(posting)return;
@@ -83,17 +113,26 @@ export default function Deposit(){
     const members=people.data?.members.filter(m=>m.active)||[];
     const id=member||members[0]?.id;
     return <div className="stack">
-        <div className="page-title"><h2><Label en="Deposit"/></h2><Link to="/history"><Label en="Receipt history"/></Link></div>
+        <div className="page-title flex flex-col items-start gap-3">
+            <div className="relative flex w-full items-center justify-between">
+                <small><Label hi="मासिक रजिस्टर" en="Monthly register"/></small>
+                <h2 className="absolute left-1/2 -translate-x-1/2"><Label en="Deposit"/></h2>
+            </div>
+            {!show&&<div className="flex w-full items-center justify-between">
+                {user.role==='Admin'&&<button className="inline-flex items-center gap-1.5 rounded-md w-32 justify-center bg-gray-200 px-3 py-1.5 text-xs font-medium text-violet-700 transition hover:bg-gray-300" data-action="expense" aria-expanded={expense} onClick={()=>toggle(!expense)}><ReceiptText size={15}/>Expense</button>}
+                <button className="inline-flex items-center gap-1.5 rounded-md bg-green-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-green-800" data-action="add" disabled={!id} onClick={()=>{open(true);setReceipt(null);toggle(false)}}><Plus size={15}/>Add record</button>
+            </div>}
+        </div>
         {receipt && <PaymentDetails bill={receipt}/>}
-        {!show?<button className="primary" disabled={!id} onClick={()=>{open(true);setReceipt(null)}}><Label en="Add record"/></button>:<>
+        {show&&<>
             <label className="field"><Label en="Member"/><select value={id} onChange={e=>select(e.target.value)}>
                 {members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
             </select></label>
-            {id && <AddRecord key={id} member={id} done={r=>{open(false);setReceipt(r)}}/>}
+            {id && <AddRecord key={id} member={id} done={r=>{change(today.slice(0,7));open(false);setReceipt(r)}}/>}
+            <button onClick={()=>open(false)}><Label en="Cancel"/></button>
         </>}
         {people.isError && <p><Label en="Members unavailable"/></p>}
-        {!show && user?.role==='Admin' && <details className="card expense" key={committee}>
-            <summary><Label hi="खर्च" en="Expense"/></summary>
+        {!show && expense && user?.role==='Admin' && <section className="card expense" key={committee}>
             <form className="stack" onSubmit={post}>
                 <Label hi="खर्च दर्ज करते समय समिति के सभी सक्रिय और निष्क्रिय सदस्यों में बराबर बँटेगा।" en="All members at posting, including inactive members, share this expense equally. Members can see the category and purpose."/>
                 <label className="field"><Label hi="राशि" en="Amount (₹)"/><input required name="amount" type="number" min="0.01" step="0.01"/></label>
@@ -105,6 +144,8 @@ export default function Deposit(){
                 <div role="status"><Label en={notice||message}/></div>
                 <Link to="/history?expenses=1"><Label en="Expense History"/></Link>
             </form>
-        </details>}
+        </section>}
+        {!show&&<Register period={period} change={change}/>}
+        <Link to="/history"><Label en="Receipt history"/></Link>
     </div>;
 }

@@ -1,3 +1,4 @@
+import {Expandable} from './Language';
 import {useAuth} from '../context/AuthContext';
 import {Label,useText} from './Language';
 import {useState} from 'react';
@@ -45,7 +46,7 @@ export function CorrectionAmounts({row}){
 }
 
 export function CorrectionRequest({record,expense=false}){
-    const text=useText();
+    const text=useText(true);
     const {submit}=usePayments();
     const {id}=useCommittee();
     const {user}=useAuth();
@@ -73,7 +74,7 @@ export function CorrectionRequest({record,expense=false}){
         }catch(error){say(error.response?.data?.message||'Check history before retrying the same action')}
         finally{work(false)}
     }
-    return <details className="card"><summary><Label hi="सुधार का अनुरोध" en={expense?'Correct expense':'Correct receipt'}/></summary>
+    return <Expandable className="card"><summary><Label hi="सुधार का अनुरोध" en={expense?'Correct expense':'Correct receipt'}/></summary>
         <form className="stack" onSubmit={send} onChange={()=>{setPreview(null);say('')}}>
             <fieldset className="stack" style={{minWidth:0,border:0,padding:0}} disabled={busy||status.startsWith('Pending')}>
                 <label className="field"><Label en="Category"/><select name="category">
@@ -87,10 +88,10 @@ export function CorrectionRequest({record,expense=false}){
                     <Label en="Projected cash"/> {amount(preview.available)} · <Label hi={preview.eligible+' में से '+preview.required+' स्वीकृतियाँ आवश्यक'} en={preview.required+' of '+preview.eligible+' approvals required'}/></div>}
                 <button className="primary"><Label en={preview?'Submit request':'Preview correction'}/></button>
             </fieldset>
-            <span role="status">{status}</span>
+            <span role="status"><Label en={status}/></span>
             <Link to="/history?review=all"><Label en="Request history"/></Link>
         </form>
-    </details>;
+    </Expandable>;
 }
 
 export function CorrectionReview({selected}){
@@ -112,7 +113,7 @@ export function CorrectionReview({selected}){
             {r.adjustment && <div><Label en="Adjustment"/> {r.adjustment} · {amount(r.delta)}</div>}
             <small>{r.requester && <><Label hi="प्रस्तुतकर्ता" en="Submitted by"/> {r.requester} · </>}{new Date(r.createdAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</small>
             <CorrectionActions key={r.revision} row={r}/>
-            {r.audit && <details><summary><Label en="Audit history"/></summary>{r.audit.map(e=><p key={e.id}>{e.action} · {e.actor} · {new Date(e.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>)}</details>}
+            {r.audit && <Expandable><summary><Label en="Audit history"/></summary>{r.audit.map(e=><p key={e.id}>{e.action} · {e.actor} · {new Date(e.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>)}</Expandable>}
         </article>)}
         {!rows?.length && <p><Label en={query.isLoading?'Loading…':query.isError?'Review unavailable':'No matching requests'}/></p>}
     </div>;

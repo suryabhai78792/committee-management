@@ -4,7 +4,7 @@ import {Card,FinancialTable,PageState} from '../components/UI';
 import './financialReport.css';
 import {Label} from '../components/Language';
 import {NestedCalculation} from '../components/FinancialCalculation';
-const hindi={count:'जमा किस्तों की संख्या',paid:'कुल जमा किस्त',interest:'कुल ब्याज प्राप्त',fine:'कुल फाइन प्राप्त',
+const hindi={deductions:'− कुल कटौती',count:'जमा किस्तों की संख्या',paid:'कुल जमा किस्त',interest:'कुल ब्याज प्राप्त',fine:'कुल फाइन प्राप्त',
     received:'कुल प्राप्त राशि',issued:'कुल ऋण',returned:'कुल ऋण वापसी',outstanding:'कुल शेष ऋण',
     opening:'प्रारंभिक राशि',minusLoan:'− शेष ऋण',liabilities:'− देनदारियाँ',balance:'उपलब्ध कमेटी बैलेंस',
     installment:'मासिक किस्त',basis:'माह का प्रारंभिक ऋण',charge:'मासिक ब्याज',previous:'पिछला बकाया ब्याज',
@@ -12,6 +12,7 @@ const hindi={count:'जमा किस्तों की संख्या',p
 
 Object.assign(hindi,{expense:'− खर्च',expenseShare:'− खर्च का हिस्सा',capital:'खर्च के बाद पूँजी'});
 const labels={
+    deductions:'− Total deductions',
     expense:'− Expense',expenseShare:'− Expense Share',capital:'Capital after expenses',
     count:'Installments paid',previous:'Previous unpaid interest',
     paid:'Total Installment Paid',interest:'Total Interest Received',fine:'Total Fine Received',

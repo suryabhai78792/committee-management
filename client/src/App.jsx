@@ -1,4 +1,5 @@
-import {Label} from './components/Language';
+import {Label,LanguageScope} from './components/Language';
+import {useLocation} from 'react-router-dom';
 import {PageCache} from './services/queryKeys';
 import {LanguageProvider} from './components/Language';
 import {CommitteeProvider} from './context/CommitteeContext';
@@ -77,6 +78,7 @@ function Guard({ children, roles }) {
 
 
 function Shell() {
+    const {pathname}=useLocation();
 
     const {
         user,
@@ -95,7 +97,7 @@ function Shell() {
                 role="status"
             >
 
-                <Label en="Loading application..."/>
+                Loading application...
 
             </div>
 
@@ -135,7 +137,7 @@ function Shell() {
 
     return (
 
-        <Routes>
+        <LanguageScope kind={['/login','/messages'].includes(pathname)?'en':'both'}><Routes>
 
             <Route
                 path="/login"
@@ -228,7 +230,7 @@ function Shell() {
                 }
             />
 
-        </Routes>
+        </Routes></LanguageScope>
 
     );
 

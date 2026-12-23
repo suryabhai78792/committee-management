@@ -1,17 +1,17 @@
-import {Label} from './Language';
+import {Label,LanguageScope} from './Language';
 import { useState,useId,useRef,useEffect } from 'react';
 import { ChevronDown, ChevronRight, X, LoaderCircle } from 'lucide-react';
 export const money = n => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(n||0));
-export function Card({title, value, children, defaultOpen=true,icon:Icon,tone=''}) {
+export function Card({title, value, children, defaultOpen=true,showValueWhenOpen=false,icon:Icon,tone=''}) {
  const [open,setOpen]=useState(defaultOpen);
  if(Icon)return <section className={'card category '+tone}>
    <button type="button" className="section-head" aria-expanded={open} onClick={()=>setOpen(!open)}>
-     <span className="heading"><span className="glyph"><Icon size={18}/></span><b>{title}</b></span>
-     {!open && <strong>{value}</strong>}{open?<ChevronDown size={18}/>:<ChevronRight size={18}/>}
+     <span className="heading"><span className="glyph"><Icon size={18}/></span><b><LanguageScope kind="en">{title}</LanguageScope></b></span>
+     {(!open || showValueWhenOpen) && <strong>{value}</strong>}{open?<ChevronDown size={18}/>:<ChevronRight size={18}/>}
    </button>
-   {open && <div className="card-content">{children}</div>}
+   {open && <div className="card-content"><LanguageScope kind="hi">{children}</LanguageScope></div>}
  </section>;
- return <section className="card"><button type="button" className="section-head" aria-expanded={open} onClick={()=>setOpen(!open)}><span className="flex items-center gap-2">{open?<ChevronDown size={18}/>:<ChevronRight size={18}/>}<b>{title}</b></span><strong>{value}</strong></button>{open&&<div className="card-content">{children}</div>}</section>;
+ return <section className="card"><button type="button" className="section-head" aria-expanded={open} onClick={()=>setOpen(!open)}><span className="flex items-center gap-2">{open?<ChevronDown size={18}/>:<ChevronRight size={18}/>}<b><LanguageScope kind="en">{title}</LanguageScope></b></span><strong>{value}</strong></button>{open&&<div className="card-content"><LanguageScope kind="hi">{children}</LanguageScope></div>}</section>;
 }
 export function PageState({query,subject,empty}){
  const failed=query.isError||query.isPaused;

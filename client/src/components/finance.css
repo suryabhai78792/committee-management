@@ -11,6 +11,9 @@
 .category .glyph{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:10px;color:var(--accent);background:var(--tint)}
 .category .metric{align-items:center;gap:6px}
 .category .metric b{text-align:right;overflow-wrap:anywhere}
+.member-details .installment-count{flex-wrap:wrap}
+.member-details .installment-count .dual{white-space:nowrap}
+.member-details .installment-count b{margin-inline-start:auto}
 .payment{background:#f5f4fc;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .payment .card{min-width:0}
 .payment .bill-title{background:#6348df;color:white}
@@ -20,6 +23,9 @@
 .bill-row{display:grid;grid-template-columns:minmax(0,1fr) 25% 6% 26%;padding:8px 15px;align-items:baseline;font-size:14px;line-height:1.35}
 .calculation>.bill-row{grid-template-columns:minmax(0,1fr) minmax(0,max-content);column-gap:8px}
 .calculation>.bill-row .dual,.calculation>.bill-row .value{grid-column:auto}
+.calculation>.bill-row.loan-interest{column-gap:4px}
+.calculation>.loan-interest .dual{display:block;overflow-wrap:normal}
+.calculation>.loan-interest .value{white-space:nowrap}
 .bill-row .dual{grid-column:1/4}
 .bill-row .value{grid-column:4;text-align:right}
 .bill-row .sub{grid-column:2;text-align:right}
@@ -46,7 +52,8 @@
 
 
 /* Embedded financial calculation: shared UI variant */
-.category.next-installment .section-head strong{color:#107552}
+.category.next-installment .section-head strong,.next-installment .payment-window{color:#107552}
+.next-installment .payment-window{text-align:right}
 /* Universal Financial Calculation Design Lock. Only the wrapper cancels the inset. */
 .embedded-calculation{
     margin-inline:calc(0px - var(--card-padding));

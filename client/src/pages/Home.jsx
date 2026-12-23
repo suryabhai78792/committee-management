@@ -13,51 +13,67 @@ import DailyCollection from '../components/DailyCollection';
 import DashboardPanel from '../components/DashboardPanel';
 import ProfitHistory from '../components/ProfitHistory';
 import {FinancialCalculation} from '../components/FinancialCalculation';
+import {paymentWindow} from '../utils/paymentWindow';
 
 function CommitteeCards({data:t}){
     return <>
         <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={amount(t.received)}>
-            <Link to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
-                <Metrics data={t} fields={[['paid','interest','fine','received'],'expense','capital']}/>
-                <span className="report-link"><Label hi="मासिक वित्तीय रिपोर्ट" en="Monthly Financial Report"/> →</span>
+            <Link data-report-content="" to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
+                <Metrics data={t} labels={{paid:'Total Installment',received:'Total Amount'}} fields={['paid','interest','fine','received']}/>
             </Link>
         </Card>
         <Card icon={HandCoins} tone="orange" title={<Label hi="कमेटी ऋण विवरण" en="Committee Loan Details"/>} value={amount(t.outstanding)}>
-            <Link to="?report=loans" style={{display:'block',color:'inherit',textDecoration:'none'}}>
+            <Link data-report-content="" to="?report=loans" style={{display:'block',color:'inherit',textDecoration:'none'}}>
                 <Metrics data={t} fields={['issued','returned','outstanding']}/>
-                <span className="report-link"><Label hi="मासिक ऋण रिपोर्ट" en="Monthly Loan Report"/> →</span>
             </Link>
         </Card>
         <Card icon={Wallet} tone="" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={amount(t.balance)}>
-            <Metrics data={t} fields={['opening',['received','expense','capital'],['issued','returned','minusLoan'],'liabilities','balance']}/>
+            <Metrics data={t} fields={t.deductions!=null
+                ?['received',['outstanding','expense','deductions'],'balance']
+                :['opening',['received','expense','capital'],['issued','returned','minusLoan'],'liabilities','balance']}/>
         </Card>
     </>;
 }
 
-export function PersonalCards({data:m,rate,admin=false}){
+function MemberDetails({data:m}){
+    const count=m.count??'—';
+    const rows=[
+        ['paid',`कुल जमा किस्त (${count})`,`Total Installments Paid (${count})`],
+        ['interestShare','कुल ब्याज का हिस्सा','Total Interest Share'],
+        ['fineShare','कुल फाइन का हिस्सा','Total Fine Share'],
+        ['totalAmount','कुल राशि','Total Amount'],
+        ['expenseShare','कुल खर्च का हिस्सा','Total Expense Share'],
+        ['personal','कुल व्यक्तिगत बैलेंस','Total Personal Balance']
+    ];
     return <>
-        {!admin && <Card icon={Calendar} tone="blue next-installment" title={<Label hi="अगली किस्त" en="Next Installment"/>} value={amount(m.payable)}>
-            {m.dueAt && <p>{m.nextMonth} · <Label hi="देय तिथि" en="Due date"/> <time dateTime={m.dueAt}>{new Date(m.dueAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</time> · <Label en={m.status}/></p>}
-            {rate!=null && <small><Label en="Monthly interest rate"/> {rate}%</small>}
+        {rows.map(([key,hi,en])=><div key={key} className={key==='paid'?'metric installment-count':'metric'}>
+            <Label hi={hi} en={en}/>
+            <b>{key==='expenseShare' && Number(m[key])>0?'− ':''}{amount(m[key])}</b>
+        </div>)}
+        {m.totalAmount===null && m.personal!=null && <p role="alert"><Label hi="व्यक्तिगत बैलेंस का मिलान आवश्यक है" en="Personal balance needs reconciliation"/></p>}
+    </>;
+}
+
+export function PersonalCards({data:m,admin=false}){
+    return <>
+        {!admin && <Card icon={Calendar} tone="blue next-installment" showValueWhenOpen title={<Label hi="अगली किस्त" en="Next Installment"/>} value={amount(m.payable)}>
+            {m.dueAt && <p className="payment-window"><time dateTime={m.dueAt}>{paymentWindow(m.dueAt)}</time></p>}
             {m.nextInstallment
                 ? <FinancialCalculation bill={m.nextInstallment} embedded/>
                 : m.status==='Paid'
                     ? <p role="status"><Label hi="इस महीने का भुगतान हो चुका है" en="Current month paid"/> · {amount(m.payable)}</p>
                     : !m.settlement && <p className="muted"><Label hi="देय राशि का पूरा विवरण उपलब्ध नहीं है" en="Confirmed calculation details unavailable"/></p>}
-            {m.settlement && <p>{m.settlement.status} · <Label en="Offset"/> {amount(m.settlement.offset)} · <Label en="Shortfall"/> {amount(m.settlement.shortfall)}</p>}
+            {m.settlement && <p><Label en={m.settlement.status}/> · <Label hi="समायोजन" en="Offset"/> {amount(m.settlement.offset)} · <Label hi="कमी" en="Shortfall"/> {amount(m.settlement.shortfall)}</p>}
             {!m.dueAt && !m.settlement && <p className="muted"><Label hi="देय माह, तिथि और बकाया स्थिति की पुष्टि बाकी है।" en="Due month, date and overdue status await a confirmed schedule."/></p>}
         </Card>}
-        <Card icon={User} tone="green" title={<Label hi="सदस्य विवरण" en="Member Details"/>} value={amount(m.personal)}>
-            <Metrics data={m} fields={['count','paid','interestShare','fineShare','expenseShare','personal']}/>
+        <Card icon={User} tone="green member-details" title={<Label hi="सदस्य विवरण" en="Member Details"/>} value={amount(m.personal)}>
+            <MemberDetails data={m}/>
             {m.profitHistory?.some(e=>e.status==='Provisional') && <small><Label hi="लाभ का अंतिम मिलान अवधि पूरी होने पर होगा" en="Includes provisional profit until maturity"/></small>}
             <ProfitHistory items={m.profitHistory}/>
         </Card>
         <Card icon={Coins} tone="orange" title={<Label hi="सदस्य ऋण विवरण" en="Member Loan Details"/>} value={amount(m.outstanding)}>
-            <Metrics data={m} fields={['issued','returned','charge']} labels={{issued:'Total Loan Taken'}}/>
-            <div className="metric"><span><Label en="Monthly interest rate"/></span><b>{rate==null?'—':rate+'%'}</b></div>
-            <progress style={{width:'100%'}} aria-label="Loan repaid" max="100" value={m.progress}/>
-            <small><Label hi={m.progress+'% चुकाया · '+m.left+'% शेष'} en={m.progress+'% repaid · '+m.left+'% remaining'}/></small>
-            <Metrics data={m} fields={['outstanding']}/>
+            <Metrics data={m} fields={['issued','returned','outstanding']}
+                labels={{issued:'Total Loan',outstanding:'Total Remaining Loan'}}/>
         </Card>
     </>;
 }
@@ -70,7 +86,7 @@ export default function Home(){
     const summary=usePage('/summary',{},!report);
     const client=useQueryClient();
     const scope=useScope();
-    const {id}=useCommittee();
+    const {id,list,picker}=useCommittee();
     const period=summary.data?.dashboard?.period;
     const [assessmentError,assess]=useState(false);
     useEffect(()=>{
@@ -103,13 +119,13 @@ export default function Home(){
     return <>
         <DashboardPanel key={id} role={user.role}/>
         <div className="stack">
-        <div className="welcome"><div><small><Label en="Good day,"/></small><h2>{user.name}</h2></div><span className="pill">{user.role}</span></div>
+        <div className="welcome"><div style={{minWidth:0,overflowWrap:'anywhere'}}>{list.length>1?picker:<h2>{list.find(c=>c._id===id)?.name}</h2>}</div><span className="pill">{user.role}</span></div>
         {warning && <PageState query={summary} subject="Live summary"/>}
         {assessmentError && <p role="alert"><Label en="Monthly assessment pending confirmation"/></p>}
-        {user.role==='Member' && data.member && <PersonalCards data={data.member} rate={data.rate}/>}
+        {user.role==='Member' && data.member && <PersonalCards data={data.member}/>}
         {user.role==='Admin' && <DailyCollection key={id} data={warning?null:data.daily} refresh={summary.refetch}/>}
         <CommitteeCards data={data.committee}/>
-        {user.role==='Member' && <details className="card"><summary><Label en="Settings"/></summary><LanguageSetting/></details>}
+        {user.role==='Member' && <details className="card"><summary>Settings</summary><LanguageSetting/></details>}
         {data.mature && <p><Label en="Committee matured · Settlement review required"/></p>}
         <small className="muted"><Label hi="— रिकॉर्ड या नियम की पुष्टि बाकी है।" en="— Pending confirmed records or rules."/> {data.warning && <Label hi="कुछ रिकॉर्ड का मिलान बाकी है।" en="Some records require reconciliation."/>}</small>
     </div></>;

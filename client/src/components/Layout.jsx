@@ -1,11 +1,11 @@
 import {useSocket} from '../context/SocketContext';
-import {Label,LanguageSetting} from './Language';
+import {Label,LanguageSetting,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
 import {useCommittee} from '../context/CommitteeContext';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Bell, UserCircle, Home, Wallet, Users, History, X, LogOut, Download, Settings, Clock, MessageCircle } from 'lucide-react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Bell, UserCircle, Home, Wallet, Users, History, X, LogOut, Download, Settings, Clock, MessageCircle, CalendarDays } from 'lucide-react';
+import { useLocation, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 import { unreadLabel } from '../utils/messageReceipts.js';
@@ -24,9 +24,11 @@ const noCount = () => null;
 
 export default function Layout() {
  const {ready}=useSocket();
+ const {mode}=useLanguage();
+ const {pathname}=useLocation();
  const selection = useCommittee();
  const feed = useMessages();
- const {user,logout}=useAuth(), nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false),[committee,setCommittee]=useState('Committee Name');
+ const {user,logout}=useAuth(), nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false);
  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000); return ()=>clearInterval(t)},[]);
  const admin=user?.role==='Admin';
  const links=[['Home','/',Home,'होम'],...(admin?[['Deposit','/deposit',Wallet,'जमा'],['Member','/members',Users,'सदस्य']]:[]),['History','/history',History,'इतिहास']];
@@ -55,32 +57,35 @@ export default function Layout() {
  return <div className="app-shell">
    <header className="topbar">
      <div className="topline">
+       <strong className="desktop-title">Committee Management</strong>
+       <span className="desktop-status">{ready?'Online':'Offline'} <CalendarDays size={16}/></span>
        <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/></button>
-       <span>{now.toLocaleDateString('en-IN')} · {now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span>
+       <span className="local-clock"><span>{now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span> | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>
        <MessageBell receipts={feed?.receipts} open={()=>nav('/messages')}/>
      </div>
-     <h1>{selection?.list.length>1 ? selection.picker : selection?.list[0]?.name || committee}</h1>
+
    </header>
    <main className="page">
      {!ready && <p role="status"><Label hi="कनेक्शन की प्रतीक्षा है। जानकारी पुरानी हो सकती है।" en="Offline or reconnecting · data may be stale"/></p>}
-     <PaymentStatus/><Outlet/>
+     <PaymentStatus/><LanguageScope kind={["/settings","/download","/activity"].includes(pathname)?"en":"both"}><Outlet/></LanguageScope>
    </main>
    <nav className="bottom-nav" aria-label="Main">
      {links.map(([label,path,Icon,hi])=><NavLink key={path} to={path} end={path==='/'} className={({isActive})=>isActive?'active':''}>
        <Icon size={21}/><Label hi={hi} en={label}/>
      </NavLink>)}
    </nav>
-   {drawer&&<div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
+   {drawer&&<LanguageScope kind="en"><div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
        <div className="drawer-top"><UserCircle size={48}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
          <b>{user?.name}</b><small>{user?.email||user?.username}</small>
        </div>
+       {selection.list.length>1 && selection.picker}
        {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
          <Icon size={19}/><Label hi={hi} en={label}/>
        </button>)}
        <LanguageSetting/>
        <button className="logout" onClick={signout}><LogOut size={18}/><Label hi="लॉग आउट" en="Logout"/></button>
      </aside>
-   </div>}
+   </div></LanguageScope>}
  </div>;
 }
