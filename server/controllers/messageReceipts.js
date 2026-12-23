@@ -47,7 +47,7 @@ export function createReceiptHandlers({ Message, MessageReceipt, User, getMessag
     async function notify(io, userId, committeeId, event, messageIds) {
         if (!io) return;
         const ns = io.of('/');
-        const sockets = ns.adapter.rooms.get('user:' + userId) || [];
+        const sockets = ns.adapter.rooms.get('committee:' + committeeId + ':user:' + userId) || [];
         await Promise.all([...sockets].map(async key => {
             const socket = ns.sockets.get(key);
             if (!socket?.data.ready || socket.data.userId !== userId ||
@@ -56,7 +56,7 @@ export function createReceiptHandlers({ Message, MessageReceipt, User, getMessag
                 const { user, session } = await verifySessionToken(socket.handshake.auth?.token);
                 if (!same(user._id, userId) || session.sessionId !== socket.data.sessionId ||
                     user.role !== socket.data.role) return;
-                const committee = await getMessagingCommittee(user);
+                const committee = await getMessagingCommittee(user, committeeId);
                 if (socket.connected && socket.data.ready && same(committee?._id, committeeId)) {
                     socket.emit(event, { userId, committeeId, messageIds });
                 }

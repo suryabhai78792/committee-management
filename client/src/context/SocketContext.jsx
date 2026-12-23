@@ -1,3 +1,5 @@
+import {Label} from '../components/Language';
+import {useCommittee} from './CommitteeContext';
 
 import {
     createContext,
@@ -43,6 +45,7 @@ export function SocketProvider({ children }) {
         restoreSession
     } = useAuth();
 
+    const selection = useCommittee();
     const userId = user?.id;
 
     const role = user?.role;
@@ -98,6 +101,7 @@ export function SocketProvider({ children }) {
             forceNew: true,
 
             auth: {
+                committeeId: selection?.id,
                 token
             },
 
@@ -225,7 +229,7 @@ export function SocketProvider({ children }) {
             if (
                 String(data?.userId) !== String(userId) ||
                 data?.role !== role ||
-                !data?.committeeId
+                !data?.committeeId || data.committeeId !== selection?.id
             ) {
 
                 socket.disconnect();
@@ -243,6 +247,7 @@ export function SocketProvider({ children }) {
             }
 
 
+            selection?.confirm();
             setReadyInfo({
 
                 userId: String(data.userId),
@@ -304,6 +309,7 @@ export function SocketProvider({ children }) {
 
             setReadyInfo(null);
 
+            if (error?.message==='Committee not found') selection?.lock();
             // A disconnected tab can miss session:revoked. Only an authenticated
             // HTTP 401 for the current token clears auth via the API interceptor.
             if (!socket.active && error?.message === 'Unauthorized socket connection') {
@@ -570,7 +576,7 @@ export function SocketProvider({ children }) {
             }}
         >
 
-            {children}
+            {selection && !selection.confirmed ? <main className="card stack"><Label hi="कनेक्ट हो रहा है…" en="Connecting…"/>{selection.picker}</main> : children}
 
         </SocketContext.Provider>
 

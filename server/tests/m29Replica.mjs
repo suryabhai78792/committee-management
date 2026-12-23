@@ -34,7 +34,8 @@ probe.close();
 await once(probe, 'close');
 const child = spawn(resolve(binary), ['--dbpath', dir, '--logpath', log,
     '--bind_ip', host, '--port', String(port), '--replSet', rs, '--oplogSize', '10',
-    '--wiredTigerCacheSizeGB', '0.25', '--setParameter', 'diagnosticDataCollectionEnabled=false',
+    '--wiredTigerCacheSizeGB', '0.25', '--wiredTigerEngineConfigString','log=(file_max=2MB,prealloc=false)',
+    '--setParameter', 'diagnosticDataCollectionEnabled=false',
     '--setParameter', 'minSnapshotHistoryWindowInSeconds=0', '--syncdelay', '2',
     '--setParameter', 'periodicNoopIntervalSecs=1', '--setParameter', 'oplogTruncationPointSizeMB=1'],
     { windowsHide: true, stdio: 'ignore' });
@@ -73,6 +74,10 @@ async function run() {
     app.use(express.json());
     let historyGets = 0;
     app.get('/api/messages', (req, res, next) => { historyGets++; next(); });
+    if(process.argv[4]==='CFD13' && process.argv.includes('--queue')){
+        const {installFaults}=await import('./verifyFinancialQueue.mjs');
+        installFaults(app);
+    }
     app.use('/api', routes);
     let lastCode;
     app.use((err, req, res, next) => {
@@ -100,7 +105,7 @@ async function run() {
     const committeeId = group.id;
     async function api(auth, path, body, expected = 200, method = body ? 'POST' : 'GET') {
         const response = await fetch(origin + '/api/' + path, {
-            method, headers: { 'content-type': 'application/json', ...(auth && { authorization: 'Bearer ' + auth.token }) },
+            method, headers: { ...(auth?.scope && {'X-Committee-Id':auth.scope}), 'content-type': 'application/json', ...(auth && { authorization: 'Bearer ' + auth.token }) },
             body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
         });
         const data = await response.json();
@@ -109,6 +114,22 @@ async function run() {
     }
     const login = user => api(null, 'auth/login', { username: user.username, role: user.role, password });
     const [a, b, c, b2] = await Promise.all([admin, member, other, member].map(login));
+    if(process.argv[4]==='Quota'){
+        stage='Quota';
+        const {verify}=await import('./quotaReview.mjs');
+        const fresh=await login(await account('fresh'));
+        return verify({a,b,c,group,api,origin,until,uri,rs,password,fresh});
+    }
+    if(process.argv[4]==='CFD13' && process.argv.includes('--atomic')){
+        stage='C10.03';
+        const {verifyAtomic}=await import('./verifyAtomic.mjs');
+        return verifyAtomic({a,b,c,group,member,api,uri,rs,password});
+    }
+    if (/^C(05|06|07|11)\.0[123]$/.test(process.argv[4]) || ['CFD','CFD13'].includes(process.argv[4])) {
+        stage = process.argv[4];
+        const {run} = await import('./' + stage + '.test.js');
+        return run({a,b,c,b2,admin,other,member,group,api,login,origin,io,until,password,app,dir});
+    }
     if (process.argv[4] === '--account-api') {
         stage = 'account API';
         const { testAccounts } = await import('./accountApi.mjs');

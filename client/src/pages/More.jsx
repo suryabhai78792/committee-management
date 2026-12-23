@@ -1,195 +1,107 @@
+import {Label} from '../components/Language';
+import {usePage,usePayments} from '../services/queryKeys';
+import {LanguageSetting} from '../components/Language';
+import ResourceCapacity from '../components/ResourceCapacity';
+import {useCommittee} from '../context/CommitteeContext';
 import{useEffect,useState}from'react';import api from'../services/api';import{Download,Settings,History}from'lucide-react';
-export function DownloadPage(){return <div className="card stack"><h2>Download records</h2><p>Export the financial records available to your account as a CSV file.</p><a className="primary link-button" href={`${import.meta.env.VITE_API_URL||'http://localhost:5000/api'}/downloads/records`} onClick={e=>{e.preventDefault();api.get('/downloads/records',{responseType:'blob'}).then(r=>{const u=URL.createObjectURL(r.data),a=document.createElement('a');a.href=u;a.download='committee-records.csv';a.click();URL.revokeObjectURL(u)})}}> <Download size={18}/> Download CSV</a></div>}
+export function DownloadPage(){return <div className="card stack"><h2><Label en="Download records"/></h2><p><Label en="Export the financial records available to your account as a CSV file."/></p><a className="primary link-button" href={`${import.meta.env.VITE_API_URL||'http://localhost:5000/api'}/downloads/records`} onClick={e=>{e.preventDefault();api.get('/downloads/records',{responseType:'blob'}).then(r=>{const u=URL.createObjectURL(r.data),a=document.createElement('a');a.href=u;a.download='committee-records.csv';a.click();URL.revokeObjectURL(u)})}}> <Download size={18}/> <Label en="Download CSV"/></a></div>}
 
-export function SettingsPage() {
-  const [name, setName] = useState('');
-  const [rate, setRate] = useState('2');
-  const [effectiveDate, setEffectiveDate] = useState('');
-  const [history, setHistory] = useState([]);
-  const [msg, setMsg] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  function toDateInput(value) {
-    const d = new Date(value);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-
-  useEffect(() => {
-    async function loadSettings() {
-      try {
-        const r = await api.get('/committee');
-        const committee = r.data.committee;
-
-        setName(committee.name || '');
-        setRate(String(committee.monthlyInterestRate ?? 2));
-
-        const entries = committee.interestRateHistory || [];
-        setHistory(entries);
-
-        const latest = [...entries].sort(
-          (a, b) => new Date(b.effectiveFrom) - new Date(a.effectiveFrom)
-        )[0];
-
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-
-        const nextDate = latest
-          ? new Date(new Date(latest.effectiveFrom).getTime() + 86400000)
-          : tomorrow;
-
-        if (nextDate < tomorrow) {
-          setEffectiveDate(toDateInput(tomorrow));
-        } else {
-          setEffectiveDate(toDateInput(nextDate));
-        }
-      } catch (e) {
-        setError(e.response?.data?.message || 'Could not load settings');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadSettings();
-  }, []);
-
-  async function save(e) {
-    e.preventDefault();
-    setMsg('');
-    setError('');
-    setSaving(true);
-
+export function CreateCommittee({refresh,quota}) {
+  const [value,setValue] = useState('');
+  const [duration,years]=useState(1);
+  const [dueDay,day]=useState(5);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  async function create() {
+    if (busy || !value.trim() || !quota?.remaining) return;
+    setBusy(true);
     try {
-      const payload = { name };
-
-      const currentRate = history.length
-        ? Number(
-            [...history].sort(
-              (a, b) => new Date(b.effectiveFrom) - new Date(a.effectiveFrom)
-            )[0].rate
-          )
-        : 2;
-
-      if (Number(rate) !== currentRate) {
-        if (rate === '' || !Number.isFinite(Number(rate)) || Number(rate) < 0) {
-          setError('Please enter a valid interest rate');
-          setSaving(false);
-          return;
-        }
-
-        if (!effectiveDate) {
-          setError('Please select an effective date');
-          setSaving(false);
-          return;
-        }
-
-        payload.monthlyInterestRate = Number(rate);
-        payload.interestRateEffectiveFrom = effectiveDate;
-      }
-
-      const r = await api.put('/committee', payload);
-      const committee = r.data.committee;
-
-      setName(committee.name || '');
-      setRate(String(committee.monthlyInterestRate ?? 2));
-      setHistory(committee.interestRateHistory || []);
-      setMsg('Settings saved successfully');
-    } catch (e) {
-      setError(e.response?.data?.message || 'Could not save settings');
+      await api.post('/committees',{name:value.trim(),duration,dueDay});
+      setValue('');
+      setError('');
+    } catch (err) {
+      setError(err.response?.data?.code==='COMMITTEE_LIMIT'?'':'Check the committee list before trying again.');
     } finally {
-      setSaving(false);
+      await refresh();
+      setBusy(false);
     }
   }
-
-  if (loading) {
-    return <div className="card">Loading settings...</div>;
-  }
-
-  const latestEntry = [...history].sort(
-    (a, b) => new Date(b.effectiveFrom) - new Date(a.effectiveFrom)
-  )[0];
-
-  return (
-    <form className="card stack" onSubmit={save}>
-      <h2>Settings</h2>
-
-      <label className="field">
-        <span>Committee name</span>
-        <input
-          value={name}
-          onChange={e => setName(e.target.value)}
-          required
-        />
-      </label>
-
-      <div className="my-4 h-px w-full bg-gray-200 dark:bg-gray-700"></div>
-
-      <h3>Monthly Interest Settings</h3>
-
-      <p className="muted">
-        Current recorded rate: {latestEntry?.rate ?? 2}% per month
-      </p>
-
-      <label className="field">
-        <span>New monthly interest rate (%)</span>
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={rate}
-          onChange={e => setRate(e.target.value)}
-          required
-        />
-      </label>
-
-      <label className="field">
-        <span>New rate effective from</span>
-        <input
-          type="date"
-          value={effectiveDate}
-          onChange={e => setEffectiveDate(e.target.value)}
-          required
-        />
-      </label>
-
-      <p className="muted">
-        The new rate will be recorded with its effective date.
-        Previously recorded interest entries will not be changed.
-      </p>
-
-      <button className="primary" disabled={saving}>
-        {saving ? 'Saving...' : 'Save settings'}
-      </button>
-
-      {msg && <p className="notice">{msg}</p>}
-      {error && <p className="error">{error}</p>}
-
-      <div className="my-4 h-px w-full bg-gray-200 dark:bg-gray-700"></div>
-
-      <h3>Interest Rate History</h3>
-
-      {history.length === 0 ? (
-        <p className="muted">No interest rate history available.</p>
-      ) : (
-        [...history]
-          .sort(
-            (a, b) => new Date(b.effectiveFrom) - new Date(a.effectiveFrom)
-          )
-          .map((item, index) => (
-            <div className="metric" key={`${item.effectiveFrom}-${index}`}>
-              <span>
-                {new Date(item.effectiveFrom).toLocaleDateString('en-IN')}
-              </span>
-              <b>{item.rate}% per month</b>
-            </div>
-          ))
-      )}
-    </form>
-  );
+  return <div className="card stack">
+    <ResourceCapacity quota={quota} refresh={refresh}/>
+    <label className="field"><Label en="New committee"/><input value={value} onChange={e=>setValue(e.target.value)} /></label>
+    <label className="field"><Label en="Duration (years)"/><select value={duration} onChange={e=>years(Number(e.target.value))}>{[1,2,3].map(n=><option key={n}>{n}</option>)}</select></label>
+    <label className="field"><Label en="Due day (5–28)"/><input type="number" min="5" max="28" value={dueDay} onChange={e=>day(Number(e.target.value))}/></label>
+    <button className="primary" type="button" disabled={busy || !value.trim() || !quota?.remaining} onClick={create}><Label en="Create committee"/></button>
+    {error && <p role="alert"><Label en={error}/></p>}
+  </div>;
 }
 
-export function ActivityPage(){const[data,setData]=useState([]);useEffect(()=>{api.get('/history').then(r=>setData(r.data.activity||r.data.transactions||[]))},[]);return <div className="stack"><h2>Activity history</h2>{data.map(x=><div className="card" key={x._id}><b>{x.action||x.type}</b><p>{x.description||JSON.stringify(x.details||{})}</p><small>{new Date(x.createdAt||x.effectiveAt).toLocaleString()}</small></div>)}{!data.length&&<div className="card">No history available yet.</div>}</div>}
+function CommitteeNotice(){
+  const {id}=useCommittee();
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const [operation,reset]=useState(()=>crypto.randomUUID());
+  async function send(e){
+    e.preventDefault();
+    if(busy)return;
+    const form=e.currentTarget;
+    setBusy(true);
+    try{
+      await api.post('/bulletins/committee',{...Object.fromEntries(new FormData(form)),operation},
+        {headers:{'X-Committee-Id':id}});
+      form.reset();
+      reset(crypto.randomUUID());
+      setMessage('Committee notice sent');
+    }catch(err){setMessage(err.response?.data?.message||'Check delivery before retrying')}
+    finally{setBusy(false)}
+  }
+  return <details className="card"><summary><Label en="Committee notice"/></summary>
+    <form className="stack" onSubmit={send}>
+      <label className="field"><Label en="Title"/><input required name="title" maxLength={90}/></label>
+      <label className="field"><Label en="Message"/><textarea required name="body" maxLength={600}/></label>
+      <button disabled={busy} className="primary"><Label en="Send to this committee"/></button>
+      <span role="status"><Label en={message}/></span>
+    </form>
+  </details>;
+}
+
+export function SettingsPage(){
+  const {quota,refresh}=useCommittee();
+  useEffect(()=>{void refresh()},[]);
+  const query=usePage('/committee');
+  const summary=usePage('/summary');
+  const {submit}=usePayments();
+  const [msg,set]=useState('');
+  const [rows,record]=useState([]);
+  const c=query.data?.committee;
+  const last=c?.policies?.at(-1);
+  async function save(e){
+    e.preventDefault();
+    try{
+      await api.put('/committee',Object.fromEntries(new FormData(e.currentTarget)));
+      set('Saved. New rates apply next accounting month.');
+      void query.refetch();
+    }catch(err){set(err.response?.data?.message||'Could not save')}
+  }
+  return <div className="stack">
+    <CreateCommittee quota={quota} refresh={refresh}/>
+    <div className="card"><LanguageSetting/></div>
+    {c && <form key={c.updatedAt} className="card stack" onSubmit={save}>
+      <label className="field"><Label en="Committee name"/><input required name="name" defaultValue={c.name}/></label>
+      {last && <>
+        <p>{c.duration} years · Due day {c.dueDay} · Asia/Kolkata</p>
+        <label className="field"><Label en="Next month interest (%)"/><input name="rate" type="number" step="0.01" min="0" required defaultValue={last.rate}/></label>
+        <label className="field"><Label en="Next month daily fine (₹)"/><input name="daily" type="number" step="0.01" min="0" required defaultValue={last.daily}/></label>
+        {c.policies.map((v,i)=><small key={i}><Label en="From"/> {Math.floor(v.from/12)}-{v.from%12+1} · {v.rate}% · ₹{v.daily}/day</small>)}
+      </>}
+      <button className="primary"><Label en="Save settings"/></button>
+    </form>}
+    {c && <CommitteeNotice/>}
+    {summary.data?.dashboard.mature && <button className="primary" onClick={async()=>{
+      try{record((await submit('/committee/settle',{})).rows)}catch{set('Settlement pending review')}
+    }}><Label en="Calculate settlement"/></button>}
+    {rows.map(r=><div className="card" key={r._id}>{r.name} · {r.status} · Offset ₹{r.offset} · Shortfall ₹{r.shortfall} · Payout ₹{r.payout}</div>)}
+    <p role="status"><Label en={msg}/></p>
+  </div>;
+}
+
+export function ActivityPage(){const history=usePage('/history').data;const data=history?.activity||history?.transactions||[];return <div className="stack"><h2><Label en="Activity history"/></h2>{data.map(x=><div className="card" key={x._id}><b>{x.action||x.type}</b><p>{x.description||JSON.stringify(x.details||{})}</p><small>{new Date(x.createdAt||x.effectiveAt).toLocaleString()}</small></div>)}{!data.length&&<div className="card"><Label en="No history available yet."/></div>}</div>}

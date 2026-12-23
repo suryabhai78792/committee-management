@@ -1,34 +1,30 @@
 
 import { ActivityLog, Committee } from '../models/index.js';
 
+export function authorized(user) {
+  if (user.role === 'Admin') return {admin:user._id};
+  return {_id:user.role === 'Member' ? user.committee || null : null};
+}
+
+export async function selectCommittee(user, id) {
+  if (id !== undefined && (typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id))) return {status:400};
+  if (user.role === 'Member') {
+    if (!user.committee || (id && id !== String(user.committee))) return {status:403};
+    const committee = await Committee.findById(user.committee);
+    return committee ? {committee} : {status:403};
+  }
+  if (user.role !== 'Admin') return {status:403};
+  if (id) {
+    const committee = await Committee.findOne({_id:id,admin:user._id});
+    return committee ? {committee} : {status:403};
+  }
+  const rows = await Committee.find(authorized(user)).limit(2);
+  if (rows.length !== 1) return {status:rows.length ? 409 : 404};
+  return {committee:rows[0]};
+}
+
 export async function getCommittee(user) {
-  if (!user) {
-    return null;
-  }
-
-  let committee = null;
-
-  // Admin: Find committee using admin ID
-  if (user.role === 'Admin') {
-    committee = await Committee.findOne({
-      admin: user._id
-    });
-
-    // Create committee if it does not exist
-    if (!committee) {
-      committee = await Committee.create({
-        name: process.env.COMMITTEE_NAME || 'My Committee',
-        admin: user._id
-      });
-    }
-  }
-
-  // Member: Find committee using committee ID
-  else if (user.role === 'Member' && user.committee) {
-    committee = await Committee.findById(user.committee);
-  }
-
-  return committee;
+  return user.selectedCommittee || (await selectCommittee(user)).committee;
 }
 
 export async function logActivity(

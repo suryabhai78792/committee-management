@@ -50,6 +50,7 @@ test('M2.9 loopback with synthetic persistence', { timeout: 15000 }, async t => 
     const query = value => ({ select: () => value, then: resolve => resolve(value) });
     let ownsCommittee = true;
     mock(Committee, 'exists', q => ownsCommittee && q._id === group._id && q.admin === admin._id);
+    mock(Committee, 'find', q => ({limit: () => q.admin === admin._id ? [group] : []}));
     mock(Committee, 'findOne', q => query(q.admin === admin._id ? group : null));
     mock(Committee, 'findById', key => query({ _id: key }));
     const sign = (user, sid) => jwt.sign({ id: user._id, role: user.role, sid },

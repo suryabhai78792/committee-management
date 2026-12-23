@@ -1,3 +1,4 @@
+import {Label,useText} from '../components/Language';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { WalletCards, LockKeyhole } from 'lucide-react';
@@ -6,6 +7,7 @@ import PasswordField from '../components/PasswordField';
 import { loginError } from '../utils/loginFeedback.js';
 
 export default function Login() {
+  const text=useText();
   const [role, setRole] = useState('Admin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -33,24 +35,24 @@ export default function Login() {
     <div className="login-wrap" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <form className="login-card" onSubmit={submit}>
         <div className="brand-icon"><WalletCards size={30} /></div>
-        <h1>Committee Management</h1>
-        <p>Securely manage your committee finances</p>
+        <h1><Label en="Committee Management"/></h1>
+        <p><Label en="Securely manage your committee finances"/></p>
         <div className="role-switch">
           {['Admin', 'Member'].map(name => (
             <button key={name} type="button" disabled={busy} aria-pressed={role === name}
               className={role === name ? 'selected' : ''}
-              onClick={() => { setRole(name); setError(''); }}>{name}</button>
+              onClick={() => { setRole(name); setError(''); }}><Label en={name}/></button>
           ))}
         </div>
-        <label className="field"><span>Username / Email</span>
+        <label className="field"><span><Label en="Username / Email"/></span>
           <input required value={username} onChange={e => setUsername(e.target.value)}
-            autoComplete="username" placeholder="Enter username or email" />
+            autoComplete="username" placeholder={text('Enter username or email','यूज़रनेम या ईमेल लिखें')} />
         </label>
         <PasswordField key={role} label="Password" required current value={password}
-          onChange={e => setPassword(e.target.value)} placeholder="Enter password" />
-        {error && <p className="error" role="alert">{error}</p>}
+          onChange={e => setPassword(e.target.value)} placeholder={text('Enter password','पासवर्ड लिखें')} />
+        {error && <p className="error" role="alert"><Label en={error}/></p>}
         <button className="primary full" disabled={busy}>
-          {busy ? 'Signing in…' : <><LockKeyhole size={17} /> Sign In</>}
+          {busy ? <Label en="Signing in…"/> : <><LockKeyhole size={17} /> <Label en="Sign In"/></>}
         </button>
       </form>
     </div>

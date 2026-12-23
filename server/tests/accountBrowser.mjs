@@ -70,7 +70,7 @@ async function checkUpdated({ admin, mobile, invalid, api, b, b2, password, orig
     const open = async label => {
         await click(admin, '.menu-holder button');
         await admin.wait('document.querySelector(".context-menu")', 'menu');
-        await admin.evaluate('Array.from(document.querySelectorAll(".context-menu button")).find(n=>n.textContent===' + q(label) + ').click()');
+        await admin.evaluate('Array.from(document.querySelectorAll(".context-menu button")).find(n=>n.textContent.endsWith(' + q(label) + ')).click()');
         await admin.wait('document.querySelector(".modal input[autocomplete=new-password]")', 'password form');
     };
     const first = '.modal input[autocomplete=new-password]';

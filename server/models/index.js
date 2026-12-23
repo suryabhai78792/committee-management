@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 const { Schema, model, models } = mongoose;
 
+// Optional confirmed inputs. Absence is distinct from a confirmed zero.
+const nonnegative = {type:Number,min:0};
+const termsSchema = new Schema({
+  year:{type:Number,min:1000,max:9999,validate:Number.isInteger},
+  month:{type:Number,min:1,max:12,validate:Number.isInteger},
+  dueAt:Date, installment:nonnegative, fineDue:nonnegative,
+  interestShare:nonnegative, fineShare:nonnegative
+},{_id:false});
+
 const userSchema = new Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, lowercase: true, trim: true, sparse: true, unique: true },
@@ -10,6 +19,8 @@ const userSchema = new Schema({
   role: { type: String, enum: ['Admin', 'Member'], required: true },
   active: { type: Boolean, default: true },
   monthlyInstallment: { type: Number, min: 0, default: 0 },
+  financialTerms: {type:termsSchema,select:false},
+  committeeQuotaRevision: {type:Number,select:false},
   committee: { type: Schema.Types.ObjectId, ref: 'Committee', index: true }
 }, { timestamps: true });
 
@@ -31,8 +42,19 @@ const interestRateChangeSchema = new Schema({
 }, { _id: false });
 
 const committeeSchema = new Schema({
+  duration: {type:Number,enum:[1,2,3]},
+  startedAt: Date,
+  financeRevision: Number,
+  projectedProfits: Boolean,
+  closedPeriods: {type:[Schema.Types.Mixed],default:undefined},
+  reconciledPeriods: {type:[Schema.Types.Mixed],default:undefined},
+  electorateVersion: Number,
+  dueDay: {type:Number,min:5,max:28},
+  policies: {type:[new Schema({from:Number,rate:Number,daily:Number},{_id:false})],default:undefined},
   name: { type: String, required: true, trim: true },
   currency: { type: String, default: 'INR' },
+  openingCash: { type: Number, min: 0 },
+  liabilities: { type: Number, min: 0 },
   admin: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 
   // वर्तमान मासिक ब्याज दर
@@ -55,12 +77,19 @@ const committeeSchema = new Schema({
 }, { timestamps: true });
 
 
+committeeSchema.index({admin:1,_id:1});
+
 const depositSchema = new Schema({
+  receipt: {type:Schema.Types.Mixed,immutable:true},
   committee: { type: Schema.Types.ObjectId, ref: 'Committee', required: true, index: true },
   member: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   year: { type: Number, required: true },
   month: { type: Number, required: true, min: 1, max: 12 },
   monthly: { type: Number, min: 0, default: 0 },
+  fine: { type: Number, min: 0 },
+  paidAt: Date,
+  assessedTotal: nonnegative,
+  paymentStatus: {type:String,enum:['Paid','Partial','Unpaid']},
   loan: { type: Number, min: 0, default: 0 },
   interest: { type: Number, min: 0, default: 0 },
   received: { type: Number, min: 0, default: 0 },
@@ -70,6 +99,7 @@ const depositSchema = new Schema({
 depositSchema.index({ committee: 1, member: 1, year: 1, month: 1 }, { unique: true });
 
 const loanSchema = new Schema({
+  approvalId: Schema.Types.ObjectId,
   committee: { type: Schema.Types.ObjectId, ref: 'Committee', required: true },
   member: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   principal: { type: Number, min: 0, required: true },
@@ -89,9 +119,11 @@ const interestSchema = new Schema({
 }, { timestamps: true });
 
 const transactionSchema = new Schema({
+  actor: {type: Schema.Types.ObjectId, ref:'User'},
+  resourceId: Schema.Types.ObjectId,
   committee: { type: Schema.Types.ObjectId, ref: 'Committee', required: true },
   member: { type: Schema.Types.ObjectId, ref: 'User' },
-  type: { type: String, enum: ['deposit', 'loan', 'repayment', 'interest', 'adjustment'], required: true },
+  type: { type: String, enum: ['deposit', 'loan', 'repayment', 'interest', 'adjustment','expense'], required: true },
   amount: { type: Number, required: true },
   description: { type: String, default: '' },
   effectiveAt: { type: Date, default: Date.now }
@@ -676,8 +708,40 @@ export const Committee = models.Committee || model('Committee', committeeSchema)
 export const Member = User;
 export const Deposit = models.Deposit || model('Deposit', depositSchema);
 export const Loan = models.Loan || model('Loan', loanSchema);
+export const Approval = models.Approval || model('Approval',new Schema({
+  committee:{type:Schema.Types.ObjectId,required:true,index:true},member:{type:Schema.Types.ObjectId,required:true},
+  amount:{type:String,required:true},electorate:[String],votes:[String],version:Number,
+  state:{type:String,enum:['open','superseded','issued'],default:'open'}
+},{timestamps:true}));
+export const Assessment = models.Assessment || model('Assessment',new Schema({
+  _id:String,committee:{type:Schema.Types.ObjectId,required:true,index:true},member:Schema.Types.ObjectId,
+  period:Number,basis:String,rate:Number,amount:String,paidBy:String
+}));
+export const Settlement = models.Settlement || model('Settlement',new Schema({
+  _id:String,committee:Schema.Types.ObjectId,member:Schema.Types.ObjectId,
+  balance:String,obligations:String,offset:String,shortfall:String,payout:String,status:String
+},{timestamps:true}));
+export const FinancialOperation = models.FinancialOperation || model('FinancialOperation',new Schema({
+  _id:String, digest:{type:String,required:true}, code:{type:Number,required:true},
+  result:{type:Schema.Types.Mixed,required:true}
+},{timestamps:true}));
 export const Interest = models.Interest || model('Interest', interestSchema);
 export const Transaction = models.Transaction || model('Transaction', transactionSchema);
+const fixed=type=>({type,required:true,immutable:true});
+const expenseSchema=new Schema({
+  committee:fixed(Schema.Types.ObjectId),actor:fixed(Schema.Types.ObjectId),
+  date:fixed(String),postedAt:fixed(Date),amount:fixed(String),
+  category:fixed(String),purpose:fixed(String),
+  shares:fixed([new Schema({member:fixed(Schema.Types.ObjectId),amount:fixed(String)},{_id:false})])
+},{strict:'throw'});
+expenseSchema.index({committee:1,date:-1,postedAt:-1});
+expenseSchema.pre('save',function(){
+  if(!this.isNew)throw new Error('Expense records are immutable');
+});
+expenseSchema.pre(['updateOne','updateMany','replaceOne','findOneAndUpdate','findOneAndReplace','deleteOne','deleteMany','findOneAndDelete'],function(){
+  throw new Error('Expense records are immutable');
+});
+export const Expense=models.Expense||model('Expense',expenseSchema);
 export const Message = models.Message || model('Message', messageSchema);
 export const MessageReceipt = models.MessageReceipt || model('MessageReceipt', messageReceiptSchema);
 export const Notification = models.Notification || model('Notification', notificationSchema);

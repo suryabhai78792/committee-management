@@ -1,8 +1,13 @@
+import {useSocket} from '../context/SocketContext';
+import {Label,LanguageSetting} from './Language';
+import '../universal-ui/surface.css';
+import PaymentStatus from './PaymentStatus';
+import {useCommittee} from '../context/CommitteeContext';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Bell, UserCircle, Home, Wallet, Users, History, X, LogOut, Download, Settings, Clock, MessageCircle } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+
 import { unreadLabel } from '../utils/messageReceipts.js';
 import { useMessages } from '../context/MessageContext';
 
@@ -18,11 +23,64 @@ const noSubscription = () => () => {};
 const noCount = () => null;
 
 export default function Layout() {
+ const {ready}=useSocket();
+ const selection = useCommittee();
  const feed = useMessages();
  const {user,logout}=useAuth(), nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false),[committee,setCommittee]=useState('Committee Name');
- useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000); api.get('/committee').then(r=>setCommittee(r.data.committee.name)).catch(()=>{}); return ()=>clearInterval(t)},[]);
+ useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000); return ()=>clearInterval(t)},[]);
  const admin=user?.role==='Admin';
- const links=admin?[['Home','/',Home],['Deposit','/deposit',Wallet],['Member','/members',Users]]:[['Home','/',Home],['History','/history',History]];
+ const links=[['Home','/',Home,'होम'],...(admin?[['Deposit','/deposit',Wallet,'जमा'],['Member','/members',Users,'सदस्य']]:[]),['History','/history',History,'इतिहास']];
+ const actions=[['History',History,'/history','इतिहास'],['Download',Download,'/download','डाउनलोड'],
+  ...(admin?[['Settings',Settings,'/settings','सेटिंग'],['Activity',Clock,'/activity','गतिविधि']]:[]),
+  ['Messages',MessageCircle,'/messages','संदेश']];
+ useEffect(()=>{
+   if(!drawer)return;
+   const panel=document.querySelector('.drawer');
+   const previous=document.activeElement;
+   panel.querySelector('button').focus();
+   function key(e){
+     if(e.key==='Escape')setDrawer(false);
+     if(e.key!=='Tab')return;
+     const items=panel.querySelectorAll('button,select');
+     const first=items[0],last=items[items.length-1];
+     if(e.shiftKey?document.activeElement===first:document.activeElement===last){
+       e.preventDefault();
+       (e.shiftKey?last:first).focus();
+     }
+   }
+   document.addEventListener('keydown',key);
+   return ()=>{document.removeEventListener('keydown',key);previous?.focus()};
+ },[drawer]);
  async function signout(){await logout();nav('/login')}
- return <div className="app-shell"><header className="topbar"><div className="topline"><button onClick={()=>setDrawer(true)} aria-label="Profile"><UserCircle/></button><span>{now.toLocaleDateString('en-IN')} · {now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span><MessageBell receipts={feed?.receipts} open={()=>nav('/messages')}/></div><h1>{committee}</h1></header><main className="page"><Outlet/></main><nav className="bottom-nav">{links.map(([label,path,Icon])=><NavLink key={path} to={path} end={path==='/'} className={({isActive})=>isActive?'active':''}><Icon size={21}/><span>{label}</span></NavLink>)}</nav>{drawer&&<div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}><aside className="drawer" onClick={e=>e.stopPropagation()}><div className="drawer-top"><UserCircle size={48}/><button onClick={()=>setDrawer(false)}><X/></button><b>{user?.name}</b><small>{user?.email||user?.username}</small></div>{[['History',History,'/history'],['Download',Download,'/download'],['Settings',Settings,'/settings'],['Messages',MessageCircle,'/messages']].map(([label,Icon,path])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}><Icon size={19}/>{label}</button>)}<button className="logout" onClick={signout}><LogOut size={18}/>Logout</button></aside></div>}</div>;
+ return <div className="app-shell">
+   <header className="topbar">
+     <div className="topline">
+       <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/></button>
+       <span>{now.toLocaleDateString('en-IN')} · {now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</span>
+       <MessageBell receipts={feed?.receipts} open={()=>nav('/messages')}/>
+     </div>
+     <h1>{selection?.list.length>1 ? selection.picker : selection?.list[0]?.name || committee}</h1>
+   </header>
+   <main className="page">
+     {!ready && <p role="status"><Label hi="कनेक्शन की प्रतीक्षा है। जानकारी पुरानी हो सकती है।" en="Offline or reconnecting · data may be stale"/></p>}
+     <PaymentStatus/><Outlet/>
+   </main>
+   <nav className="bottom-nav" aria-label="Main">
+     {links.map(([label,path,Icon,hi])=><NavLink key={path} to={path} end={path==='/'} className={({isActive})=>isActive?'active':''}>
+       <Icon size={21}/><Label hi={hi} en={label}/>
+     </NavLink>)}
+   </nav>
+   {drawer&&<div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
+     <aside className="drawer" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
+       <div className="drawer-top"><UserCircle size={48}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
+         <b>{user?.name}</b><small>{user?.email||user?.username}</small>
+       </div>
+       {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
+         <Icon size={19}/><Label hi={hi} en={label}/>
+       </button>)}
+       <LanguageSetting/>
+       <button className="logout" onClick={signout}><LogOut size={18}/><Label hi="लॉग आउट" en="Logout"/></button>
+     </aside>
+   </div>}
+ </div>;
 }

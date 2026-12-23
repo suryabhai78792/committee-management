@@ -1,3 +1,4 @@
+import {Label,useLanguage} from '../components/Language';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { skipToken, useQuery } from '@tanstack/react-query';
@@ -34,11 +35,12 @@ export default function Messages() {
     return <main className="msg-screen" ref={viewport}>
         {feed ? <Chat key={JSON.stringify(feed.key)} feed={feed}/> :
             <header className="msg-bar"><Tool label="Back" icon={ArrowLeft} onClick={() => navigate('/', { replace: true })}/>
-                <span role="status">Waiting for committee authorization…</span></header>}
+                <span role="status"><Label en="Waiting for committee authorization…"/></span></header>}
     </main>;
 }
 
 function Chat({ feed }) {
+    const {mode}=useLanguage();
     const navigate = useNavigate();
     const { hash } = useLocation();
     const { data } = useQuery({ queryKey: feed.key, queryFn: skipToken });
@@ -129,7 +131,8 @@ function Chat({ feed }) {
         } finally { setSaving(false); }
     }
     async function remove() {
-        if (busy || !allowed.remove || !window.confirm('Delete ' + selected.length + ' selected message(s) for everyone?')) return;
+        const prompt='Delete ' + selected.length + ' selected message(s) for everyone?';
+        if (busy || !allowed.remove || !window.confirm(mode==='both'?'चुने गए '+selected.length+' संदेश सभी के लिए हटाएँ?\n'+prompt:prompt)) return;
         if (await change('delete', selected)) {
             if (keys.includes(draft?.row._id)) clearDraft();
             cancel();
@@ -168,42 +171,42 @@ function Chat({ feed }) {
             </> : <>
                 <Tool label="Back to Home" icon={ArrowLeft} onClick={() => navigate('/', { replace: true })}/>
                 <span className="msg-avatar"><Users size={20}/></span>
-                <h1>Committee Group</h1>
+                <h1><Label en="Committee Group"/></h1>
             </>}
         </header>
-        {data?.syncing ? <p role="status">Recovering missed updates…</p> :
-            data?.syncError ? <p role="alert">Recovery incomplete. <button type="button"
-                onClick={feed.retrySync}>Retry sync</button></p> :
-                data?.stale && <p role="status">Messages may be out of date.</p>}
-        {data?.evidenceMissing && <p role="status">Some messages have no receipt evidence.</p>}
-        {data?.olderError && <p role="alert">Earlier messages unavailable.</p>}
+        {data?.syncing ? <p role="status"><Label en="Recovering missed updates…"/></p> :
+            data?.syncError ? <p role="alert"><Label en="Recovery incomplete."/> <button type="button"
+                onClick={feed.retrySync}><Label en="Retry sync"/></button></p> :
+                data?.stale && <p role="status"><Label en="Messages may be out of date."/></p>}
+        {data?.evidenceMissing && <p role="status"><Label en="Some messages have no receipt evidence."/></p>}
+        {data?.olderError && <p role="alert"><Label en="Earlier messages unavailable."/></p>}
         {((messages.length >= 500 && data?.hasOlder !== false) || !recent) && <div className="msg-pages">
             {data?.hasOlder !== false && <button type="button" disabled={data?.syncing || data?.loadingOlder}
-                onClick={feed.earlier}>Earlier messages</button>}
-            {!recent && <button type="button" disabled={data?.loadingOlder} onClick={feed.latest}>Latest messages</button>}
+                onClick={feed.earlier}><Label en="Earlier messages"/></button>}
+            {!recent && <button type="button" disabled={data?.loadingOlder} onClick={feed.latest}><Label en="Latest messages"/></button>}
         </div>}
-        {data?.warning && <p role="alert">Some messages could not be verified.</p>}
-        {warning && <p role="alert">{warning}</p>}
-        {data?.error && <p role="alert">{data.error} <button type="button" onClick={() => feed.load(true)}>Retry</button></p>}
+        {data?.warning && <p role="alert"><Label en="Some messages could not be verified."/></p>}
+        {warning && <p role="alert"><Label en={warning}/></p>}
+        {data?.error && <p role="alert"><Label en={data.error}/> <button type="button" onClick={() => feed.load(true)}><Label en="Retry"/></button></p>}
         <div className="chat-body" ref={chat} onScroll={e => {
             const el = e.currentTarget;
             pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}>
-            {!data?.initialized && !data?.error && <p>Loading messages...</p>}
-            {data?.initialized && !list.length && <p>No messages yet</p>}
+            {!data?.initialized && !data?.error && <p><Label en="Loading messages..."/></p>}
+            {data?.initialized && !list.length && <p><Label en="No messages yet"/></p>}
             {list.map((row, index) => <MessageBubble key={row._id} row={row}
                 first={!index || !row.sender || row.sender._id !== list[index - 1].sender?._id}
                 selected={keys.includes(row._id)} selecting={selecting} toggle={() => toggle(row._id)}/>)}
         </div>
         {info && <MessageInfo feed={feed} row={single} onClose={() => navigate(-1)}/>}
-        {(error || sendError) && <p role="alert">{error || sendError}</p>}
+        {(error || sendError) && <p role="alert"><Label en={error || sendError}/></p>}
         {draft && <div className="msg-draft">
-            <div><b>{editing ? 'Editing message' : 'Reply to ' + (source.sender?.name || 'Unknown sender')}</b>
+            <div><b>{editing ? <Label en="Editing message"/> : <><Label en="Reply to"/> {source.sender?.name || <Label en="Unknown sender"/>}</>}</b>
                 <span>{source.body}</span></div>
             <Tool label="Cancel draft" icon={X} onClick={clearDraft}/>
         </div>}
         <form className="chat-compose" onSubmit={send}>
-            <input ref={input} placeholder="Type message..." aria-label="Message" value={body}
+            <input ref={input} placeholder={mode==='en'?'Type message...':'संदेश लिखें · Type message...'} aria-label="Message" value={body}
                 maxLength={2000} readOnly={busy} onChange={event => setBody(event.target.value)}/>
             <button type="submit" aria-label={editing ? 'Save edit' : 'Send'} disabled={busy || !body.trim()}>
                 {editing ? <Check size={20}/> : <Send size={19}/>}

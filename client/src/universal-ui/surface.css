@@ -1,0 +1,30 @@
+:root {
+    --ui-accent:#684ce6;
+    --ui-ink:#182033;
+    --ui-radius:16px;
+    --ui-gap:12px;
+    --ui-safe:env(safe-area-inset-bottom,0px);
+}
+.app-shell .bottom-nav {height:calc(72px + var(--ui-safe))}
+.app-shell .bottom-nav a {flex:1;min-width:0;min-height:44px;gap:3px;text-align:center;color:#586078}
+.app-shell .bottom-nav a.active {color:var(--ui-accent)}
+.bottom-nav .dual small,.primary .dual small,.logout .dual small {color:inherit}
+.msg-bar .dual small,.role-switch .selected .dual small {color:inherit}
+.msg-bar .dual {font-size:14px}
+.msg-bar .dual small {font-size:11px}
+.drawer .dual,.member-row .dual {line-height:1.25}
+.app-shell .drawer {overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(16px + var(--ui-safe))}
+.drawer .field {margin:var(--ui-gap)}
+.app-shell .page {padding-bottom:calc(40px + var(--ui-safe));min-width:0}
+.app-shell :is(.stack,.card,.field,.metric,.heading,.modal) {min-width:0}
+.app-shell :is(.field input,.field select,.topbar select,.modal) {max-width:100%}
+.app-shell :is(.primary,.drawer-link,.logout,.topline button) {min-height:44px}
+.app-shell :is(.card,.modal) {overflow-wrap:anywhere}
+.app-shell .modal {max-height:90dvh;overscroll-behavior:contain}
+.app-shell :focus-visible,.chat :focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px}
+.app-shell .topline {color:var(--ui-ink)}
+.app-shell .modal {border-radius:var(--ui-radius)}
+.app-shell .financial-table .dual {white-space:normal;min-width:6rem}
+@media (prefers-reduced-motion:reduce) {
+    .app-shell *,.chat * {scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}
+}

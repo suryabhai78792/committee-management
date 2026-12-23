@@ -67,8 +67,8 @@ export async function checkUI({ admin, mobile, a, b, c, api, group, historyGets,
     await click(admin, 'Info');
     await admin.wait('document.querySelector("dialog[open] strong")?.textContent==="member"', 'receipt snapshot');
     assert.deepEqual(await admin.evaluate('Array.from(document.querySelectorAll("dialog h3")).map(n=>n.textContent)'),
-        ['Pending0','Sent0','Delivered0','Read1','Failed0']);
-    assert(await admin.evaluate('document.querySelector("dialog").offsetHeight===innerHeight && document.querySelectorAll(".msg-person small").length===2'));
+        ['लंबितPending0','भेजा गयाSent0','पहुँचाDelivered0','पढ़ा गयाRead1','विफलFailed0']);
+    assert(await admin.evaluate('document.querySelector("dialog").offsetHeight===innerHeight && document.querySelectorAll(".msg-person > div > small").length===2'));
     await click(admin, 'Back to conversation');
     await admin.wait('!document.querySelector("dialog")', 'close info');
     await click(admin, 'Edit');

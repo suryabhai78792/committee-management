@@ -8,11 +8,16 @@ import assert from 'node:assert/strict';
 import { Message, MessageReceipt, User, Committee } from '../models/index.js';
 
 // Only called by m29Replica with its own loopback server and disposable sessions.
-export async function browser({ origin, a, b, b2, c, api, send, until, historyGets, group, member, io, password }) {
+export async function browser({ scenario, origin, a, b, b2, c, api, send, until, historyGets, group, member, io, password }) {
     assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     const clean = [];
     async function device(user, mobile = false) {
         const profile = mkdtempSync(join(tmpdir(), 'm29-device-'));
+        return launch(user,mobile,profile);
+    }
+    async function launch(user,mobile,profile) {
+        const file = join(profile, 'DevToolsActivePort');
+        const previous=existsSync(file)?readFileSync(file,'utf8'):'';
         const proc = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
             '--headless=new', '--disable-background-networking', '--disable-sync', '--disable-extensions',
             '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
@@ -20,16 +25,17 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
             '--user-data-dir=' + profile, 'about:blank'
         ], { windowsHide: true, stdio: 'ignore' });
         clean.push(() => { if (proc.exitCode === null) proc.kill(); });
-        const file = join(profile, 'DevToolsActivePort');
-        await until(() => existsSync(file) && readFileSync(file, 'utf8').includes('/devtools/browser/'));
+        await until(() => existsSync(file) && readFileSync(file, 'utf8')!==previous && readFileSync(file, 'utf8').includes('/devtools/browser/'));
         const [port, path] = readFileSync(file, 'utf8').trim().split(/\r?\n/);
         const ws = new WebSocket('ws://127.0.0.1:' + port + path);
         await once(ws, 'open');
         clean.push(() => ws.close());
         let serial = 0;
+        let exceptions=0;
         const pending = new Map();
         ws.onmessage = event => {
             const data = JSON.parse(event.data);
+            if(data.method==='Runtime.exceptionThrown'||(data.method==='Runtime.consoleAPICalled'&&data.params.type==='error'))exceptions++;
             pending.get(data.id)?.(data);
         };
         function call(method, params = {}, sessionId) {
@@ -51,19 +57,22 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
             const cmd = (method, params) => call(method, params, sessionId);
             const evaluate = async expression => {
                 const result = await cmd('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-                if (result.exceptionDetails) throw Error('page evaluation');
+                if (result.exceptionDetails) {
+                    throw Error('page evaluation: ' + result.exceptionDetails.text);
+                }
                 return result.result.value;
             };
             const wait = async (expression, label) => {
                 // Navigation replaces the execution context between CDP calls.
                 try { await until(() => evaluate('Boolean(' + expression + ')').catch(() => false)); }
                 catch {
-                    const state = await evaluate('({online:navigator.onLine, chat:!!document.querySelector(".chat"), worker:!!navigator.serviceWorker?.controller, login:location.pathname==="/login"})').catch(() => null);
+                    const state = await evaluate('({online:navigator.onLine, chat:!!document.querySelector(".chat"), worker:!!navigator.serviceWorker?.controller, login:location.pathname==="/login",path:location.pathname,welcome:!!document.querySelector(".welcome"),tokenPresent:!!localStorage.getItem("committee_token"),body:document.body.innerText.slice(0,1500)})').catch(() => null);
                     throw Error('page condition: ' + label + ' ' + JSON.stringify(state));
                 }
             };
             await cmd('Network.enable');
             await cmd('Page.enable');
+            if(process.argv.includes('--preview'))await cmd('Runtime.enable');
             await cmd('Emulation.setDeviceMetricsOverride', mobile ?
                 { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } :
                 { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
@@ -73,8 +82,9 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
                 await wait('location.origin === ' + JSON.stringify(origin), 'origin');
                 await evaluate('localStorage.setItem("committee_token",' + JSON.stringify(user.token) + ')');
             }
-            await cmd('Page.navigate', { url: origin + (user ? '/messages' : '/login') });
-            await wait(user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
+            await cmd('Page.navigate', { url: origin + (scenario ? '/' : user ? '/messages' : '/login') });
+            if(process.argv[4]==='Quota')await wait('document.querySelector(".resource-capacity")','quota form');
+            else await wait(['CFD','CFD13'].includes(process.argv[4]) ? 'document.querySelector(".welcome")' : scenario ? 'document.querySelector(\'select[aria-label=Committee]\')' : user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
             const write = async text => {
                 await evaluate('document.querySelector(".chat-compose input").focus()');
                 await cmd('Input.insertText', { text });
@@ -83,11 +93,25 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
             };
             const network = offline => cmd('Network.emulateNetworkConditions',
                 { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-            return { cmd, evaluate, wait, write, network, another: () => tab(false) };
+            async function restart(){
+                const stopped=once(proc,'exit');
+                await call('Browser.close');
+                await stopped;
+                return launch(null,mobile,profile);
+            }
+            const close=()=>call('Target.closeTarget',{targetId});
+            async function crash(){
+                const crashed=once(ws,'close');
+                proc.kill();
+                await crashed;
+                return launch(null,mobile,profile);
+            }
+            return { cmd, evaluate, wait, write, network, restart, close, crash, exceptions:()=>exceptions, another: () => tab(false) };
         }
         return tab(true);
     }
     try {
+        if (scenario) return await scenario(device);
         if (['--login-baseline', '--account-ui'].includes(process.argv[4])) {
             const { testLogin } = await import('./accountBrowser.mjs');
             return await testLogin({ device, api, a, b, b2, password, origin, until,
@@ -265,7 +289,17 @@ export async function browser({ origin, a, b, b2, c, api, send, until, historyGe
         await api(b2, 'messages', { body: 'stale send', committeeId: group.id, clientMessageId: 'old' }, 403);
         assert.equal(await Message.countDocuments({ clientMessageId: 'old' }), 0);
         await send(a, 'previous-committee');
-        await until(() => connected(b2)?.data.committeeId === next.id);
+        try{
+            await until(() => connected(b2)?.data.committeeId === next.id);
+        }catch(error){
+            console.log('switch state',Boolean(connected(b2)),stale.connected,await second.evaluate(`({
+                visible:!document.hidden,chat:!!document.querySelector('.chat'),
+                picker:!!document.querySelector('select[aria-label=Committee]'),
+                alert:!!document.querySelector('[role=alert]'),login:!!document.querySelector('.login-card'),
+                paths:performance.getEntriesByType('resource').slice(-8).map(x=>new URL(x.name).pathname.split('/')[2])
+            })`));
+            throw error;
+        }
         assert.equal(staleEvents, 0);
         await second.wait(text('No messages yet') + ' && !document.querySelector(".bubble")', 'new committee empty');
         // Three initial tabs, offline reload, second device, forced reconnect and changed committee.

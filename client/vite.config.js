@@ -8,6 +8,7 @@ export default defineConfig({
     react(),
 
     VitePWA({
+      disable: process.env.REVIEW_BUILD === '1',
       registerType: 'autoUpdate',
 
       includeAssets: ['favicon.ico'],

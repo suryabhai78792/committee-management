@@ -45,7 +45,7 @@ test('IN02 concurrent retries reconcile a simulated duplicate key without second
     mock(Session, 'findOne', () => ({ sessionId: 'one' }));
     const socket = {
         connected: true, handshake: { auth: { token } },
-        data: { ready: true, userId: user._id, role: user.role, sessionId: 'one' },
+        data: { ready: true, committeeId:user.committee, userId: user._id, role: user.role, sessionId: 'one' },
         emit(name) { assert.equal(name, 'message:new'); emits++; }
     };
     const io = { of: () => ({

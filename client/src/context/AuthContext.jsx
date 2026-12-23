@@ -45,6 +45,7 @@ export function AuthProvider({ children }) {
   const clearAuth = useCallback(async () => {
     authVersion.current += 1;
 
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith('selection:')) sessionStorage.removeItem(key);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(SESSION_KEY);

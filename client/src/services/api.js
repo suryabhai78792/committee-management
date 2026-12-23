@@ -13,6 +13,10 @@ const api = axios.create({
 // Attach JWT token to every API request
 api.interceptors.request.use(
   config => {
+    if ((config.financialGuard && !config.financialGuard()) ||
+        (config.financialSession && config.financialSession !== localStorage.getItem('committee_session_id'))) {
+      throw new Error('Financial session changed');
+    }
     const token = localStorage.getItem(
       'committee_token'
     );

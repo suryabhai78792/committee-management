@@ -1,3 +1,7 @@
+import {Label} from './components/Language';
+import {PageCache} from './services/queryKeys';
+import {LanguageProvider} from './components/Language';
+import {CommitteeProvider} from './context/CommitteeContext';
 import { MessageProvider } from './context/MessageContext';
 import './messaging.css';
 
@@ -91,7 +95,7 @@ function Shell() {
                 role="status"
             >
 
-                Loading application...
+                <Label en="Loading application..."/>
 
             </div>
 
@@ -118,7 +122,7 @@ function Shell() {
                     className="rounded-lg bg-blue-600 px-5 py-2 text-white"
                 >
 
-                    Retry Connection
+                    <Label en="Retry Connection"/>
 
                 </button>
 
@@ -235,11 +239,11 @@ export default function App() {
 
     return (
 
-        <AuthProvider>
+        <LanguageProvider><AuthProvider>
 
-            <SocketProvider>
+            <CommitteeProvider><SocketProvider>
 
-                <MessageProvider>
+                <PageCache><MessageProvider>
                 <BrowserRouter
                     future={{
                         v7_startTransition: true,
@@ -250,11 +254,11 @@ export default function App() {
                     <Shell />
 
                 </BrowserRouter>
-                </MessageProvider>
+                </MessageProvider></PageCache>
 
-            </SocketProvider>
+            </SocketProvider></CommitteeProvider>
 
-        </AuthProvider>
+        </AuthProvider></LanguageProvider>
 
     );
 

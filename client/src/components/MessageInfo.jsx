@@ -1,3 +1,4 @@
+import {Label} from './Language';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { initials, recipientGroups, sections } from '../utils/messagePresentation.js';
@@ -32,27 +33,27 @@ export function MessageInfo({ feed, row, onClose }) {
         onCancel={event => { event.preventDefault(); onClose(); }}>
         <header className="msg-bar">
             <Tool label="Back to conversation" icon={ArrowLeft} onClick={onClose}/>
-            <h2 id="msg-info-title">Message info</h2>
+            <h2 id="msg-info-title"><Label en="Message info"/></h2>
         </header>
         <div className="msg-info-body">
             <div className="msg-preview">
                 <p>{row.body}</p>
-                <small>{row.local ? 'Saved locally' : 'Sent'} · {date(row.createdAt)}</small>
+                <small><Label en={row.local ? 'Saved locally' : 'Sent'}/> · {date(row.createdAt)}</small>
             </div>
-            {row.local ? <p role="status">Local submission · {row.status}. No recipient evidence available.</p>
-                : rows === undefined ? <p role="status">Loading recipients…</p>
-                : rows === null ? <p role="alert">Message information unavailable.</p>
-                : !rows.length && <p>No recipient snapshot available.</p>}
+            {row.local ? <p role="status"><Label en="Local submission"/> · <Label en={row.status}/>. <Label en="No recipient evidence available"/></p>
+                : rows === undefined ? <p role="status"><Label en="Loading recipients…"/></p>
+                : rows === null ? <p role="alert"><Label en="Message information unavailable."/></p>
+                : !rows.length && <p><Label en="No recipient snapshot available."/></p>}
             {sections.map(status => <section key={status}>
-                <h3><MessageStatus status={status}/>{status}<span>{rows ? groups[status].length : '—'}</span></h3>
-                {!groups[status].length && <small>{!rows ? 'No recipient evidence available' :
-                    status === 'Pending' || status === 'Failed' ? 'No recipient-level evidence' : 'No recipients'}</small>}
+                <h3><MessageStatus status={status}/><Label en={status}/><span>{rows ? groups[status].length : '—'}</span></h3>
+                {!groups[status].length && <small><Label en={!rows ? 'No recipient evidence available' :
+                    status === 'Pending' || status === 'Failed' ? 'No recipient-level evidence' : 'No recipients'}/></small>}
                 {groups[status].map(person => <div className="msg-person" key={person.userId}>
                     <Avatar name={person.name}/>
                     <div><strong>{person.name || 'Unavailable recipient'}</strong>
-                        {person.deliveredAt && <small>Delivered · {date(person.deliveredAt)}</small>}
-                        {person.readAt && <small>Read · {date(person.readAt)}</small>}
-                        {status === 'Sent' && <small>Awaiting acknowledgement</small>}
+                        {person.deliveredAt && <small><Label en="Delivered"/> · {date(person.deliveredAt)}</small>}
+                        {person.readAt && <small><Label en="Read"/> · {date(person.readAt)}</small>}
+                        {status === 'Sent' && <small><Label en="Awaiting acknowledgement"/></small>}
                     </div>
                 </div>)}
             </section>)}
@@ -111,8 +112,8 @@ export function MessageBubble({ row, first, selected, selecting, toggle }) {
             <p className={row.deletedAt ? 'removed' : undefined}
                 data-receipt={row.mine ? undefined : row._id}>{row.body}</p>
             <time dateTime={row.createdAt}>
-                {row.editedAt && !row.deletedAt && 'Edited · '}
-                {row.local && row.status + ' · '}
+                {row.editedAt && !row.deletedAt && <><Label en="Edited"/> · </>}
+                {row.local && <><Label en={row.status}/> · </>}
                 {new Date(row.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                 {row.mine && <MessageStatus status={row.status}/>}
             </time>

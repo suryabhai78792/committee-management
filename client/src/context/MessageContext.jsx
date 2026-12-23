@@ -1,3 +1,4 @@
+import {useCommittee} from './CommitteeContext';
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
@@ -15,6 +16,7 @@ export function MessageProvider({ children }) {
     const client = useQueryClient();
     const { user, sessionId, token, loading, authError } = useAuth();
     const { socket, ready, committeeId } = useSocket();
+    const selection = useCommittee();
     const [binding, setBinding] = useState(null);
     const enabled = Boolean(socket && user && token && sessionId && !loading && !authError);
     const userId = user?.id;
@@ -39,6 +41,46 @@ export function MessageProvider({ children }) {
             publish: feed => setBinding(feed ? { socket, feed } : null)
         });
     }, [enabled, socket, client, userId, role, assignment, sessionId, token]);
+
+    // Inactive scopes share C04 leases and idempotency keys, never the visible feed.
+    useLayoutEffect(()=>{
+        if (!ready || !selection?.confirmed || role !== 'Admin') return;
+        let live = true;
+        const authorized = () => live && localStorage.getItem('committee_token')===token &&
+            localStorage.getItem('committee_session_id')===sessionId;
+        const workers = selection.list.filter(c=>c._id!==committeeId).map(({_id:id})=>{
+            let denied = false;
+            const current = () => authorized() && !denied;
+            const worker = createOutbox({
+                userId,committeeId:id,current,coordinator:createRetry,
+                async send(row,allowed) {
+                    if (!current() || !allowed()) return false;
+                    try {
+                        const {data} = await api.post('/messages',{...row,committeeId:id},{
+                            headers:{'X-Committee-Id':id},
+                            transformRequest:[...api.defaults.transformRequest,function(body,headers){
+                                if (!allowed() || !current() || headers.get('Authorization')!=='Bearer '+token)
+                                    throw Error('Session changed');
+                                return body;
+                            }]
+                        });
+                        const m=data.message;
+                        if (!current() || m?.committee!==id || m.sender?._id!==userId ||
+                            m.clientMessageId!==row.clientMessageId || m.replyTo!==row.replyTo ||
+                            (!data.replay && m.body!==row.body)) return false;
+                        await worker.reconcile([{...m,body:row.body}]);
+                        return true;
+                    } catch (e) {
+                        if ([401,403].includes(e.response?.status)) denied=true;
+                        throw e;
+                    }
+                }
+            });
+            worker.restored.then(()=>worker.wake());
+            return worker;
+        });
+        return ()=>{live=false;workers.forEach(w=>w.dispose())};
+    },[selection?.list,selection?.confirmed,ready,userId,sessionId,token,role,committeeId]);
 
     const feed = binding?.feed;
     const visible = enabled && binding?.socket === socket && feed.current()

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import {Label} from './Language';
 
 export default function PasswordField({ label, current = false, ...props }) {
   const id = useId();
@@ -7,7 +8,7 @@ export default function PasswordField({ label, current = false, ...props }) {
   const Icon = visible ? EyeOff : Eye;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}><Label en={label}/></label>
       <div style={{ position: 'relative', minWidth: 0 }}>
         <input {...props} id={id} type={visible ? 'text' : 'password'}
           autoComplete={current ? 'current-password' : 'new-password'}

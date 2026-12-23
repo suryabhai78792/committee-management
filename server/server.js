@@ -2,6 +2,8 @@
 import 'dotenv/config';
 import express from 'express';
 import http from 'http';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { reviewConfig, reviewGateway } from './reviewGateway.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -10,6 +12,7 @@ import mongoSanitize from 'express-mongo-sanitize';
 import { Server } from 'socket.io';
 import { connectDB } from './config/db.js';
 import routes from './routes/index.js';
+import {connectPublications} from './controllers/publications.js';
 import { setupSocket } from './socket/index.js';
 import {
   getPresenceConnectionStatus
@@ -22,6 +25,12 @@ import {
 
 const app = express();
 const server = http.createServer(app);
+const reviewRequested = ['REVIEW_MODE','REVIEW_KEY','REVIEW_UNTIL'].some(
+  name => Object.hasOwn(process.env, name)
+);
+const review = reviewRequested ? reviewConfig(process.env) : null;
+if (review) process.env.JWT_EXPIRES_IN = '30m';
+const listener = review ? reviewGateway(server, review) : server;
 
 const clientOrigin =
   process.env.CLIENT_URL ||
@@ -50,6 +59,7 @@ app.use(helmet());
 
 app.use(cors({
   origin: clientOrigin,
+  exposedHeaders: ['X-Change-Id'],
   credentials: true
 }));
 
@@ -59,7 +69,7 @@ app.use(express.json({
 
 app.use(mongoSanitize());
 morgan.token('path-only', req => req.path);
-app.use(morgan(':method :path-only :status :response-time ms'));
+if (!review) app.use(morgan(':method :path-only :status :response-time ms'));
 
 
 // Health Check
@@ -72,6 +82,13 @@ app.get('/api/health', (_req, res) => {
 
 // API Routes
 app.use('/api', routes);
+if (review) {
+  const root = new URL('../client/dist/', import.meta.url);
+  setTimeout(() => io.disconnectSockets(true), Math.max(1, review.until - Date.now())).unref();
+  app.use(express.static(fileURLToPath(root), {index:false, redirect:false}));
+  app.get(/^(?!\/(api|socket\.io|assets)(\/|$))[^.]*$/i, (req,res,next) =>
+    req.accepts('html') ? res.sendFile(fileURLToPath(new URL('index.html', root))) : next());
+}
 
 
 // Secure Socket Setup
@@ -98,7 +115,7 @@ app.use((err, req, res, _next) => {
 const port = process.env.PORT || 5000;
 
 
-async function startServer() {
+export async function startServer() {
 
   try {
 
@@ -120,6 +137,7 @@ async function startServer() {
     }
 
 
+    connectPublications(app);
     // Start accepting client requests
     await new Promise((resolve, reject) => {
 
@@ -129,14 +147,14 @@ async function startServer() {
 
       }
 
-      server.once(
+      listener.once(
         'error',
         handleListenError
       );
 
-      server.listen(port, () => {
+      listener.listen(port, () => {
 
-        server.removeListener(
+        listener.removeListener(
           'error',
           handleListenError
         );
@@ -178,7 +196,7 @@ async function startServer() {
 
     console.error(
       '[Startup] Server initialization failed:',
-      error
+      review ? 'Review startup failed' : error
     );
 
     process.exit(1);
@@ -188,4 +206,5 @@ async function startServer() {
 }
 
 
-startServer();
+export { listener, io };
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) startServer();

@@ -1,3 +1,4 @@
+import { selectCommittee } from '../utils/helpers.js';
 import {
   verifySessionToken
 } from '../middleware/auth.js';
@@ -41,21 +42,7 @@ export function setupSocket(io) {
       }
 
 
-      const committee =
-
-        user.role === 'Admin'
-
-          ? await Committee.findOne({
-
-            admin: user._id
-
-          }).select('_id')
-
-          : await Committee.findById(
-
-            user.committee
-
-          ).select('_id');
+      const {committee} = await selectCommittee(user, socket.handshake.auth?.committeeId);
 
 
       if (!committee) {
@@ -301,6 +288,7 @@ export function setupSocket(io) {
       await socket.join([
 
         `user:${userId}`,
+        `committee:${committeeId}:user:${userId}`,
 
         `committee:${committeeId}`
 

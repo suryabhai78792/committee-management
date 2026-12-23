@@ -1,5 +1,9 @@
+import {Label,useText} from '../components/Language';
+import {usePage} from '../services/queryKeys';
+import MemberFinance from './MemberFinance';
+import {useRef} from 'react';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Plus,
   MoreVertical,
@@ -25,12 +29,17 @@ const blank = {
 };
 
 export default function Members() {
+  const text=useText();
 
-  const [members, setMembers] = useState([]);
+  const people=usePage('/members');
+  const members=people.data?.members || [];
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
-  const [detail, setDetail] = useState(null);
+  const hold=useRef();
+  useEffect(()=>()=>clearTimeout(hold.current),[]);
+  const [detailId,setDetail]=useState(null);
+  const detail=usePage('/members/'+detailId,{},Boolean(detailId)).data;
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
   const [resetting, setResetting] = useState(false);
@@ -46,28 +55,8 @@ export default function Members() {
     setFormError('');
   }
 
-  // Load Members
-  const load = useCallback(async () => {
-    try {
-      setError('');
 
-      const r = await api.get('/members');
-
-      setMembers(r.data.members || []);
-
-    } catch (e) {
-      setError(
-        e.response?.data?.message ||
-        'Unable to load members'
-      );
-    }
-  }, []);
-
-  // FIXED useEffect
-  useEffect(() => {
-    load();
-  }, [load]);
-
+  useEffect(()=>{if(people.isError) setError('Unable to load members')},[people.isError]);
   // Save Member
   async function save(e) {
     e.preventDefault();
@@ -97,7 +86,7 @@ export default function Members() {
 
       if (changing) setNotice('Password updated. Previous sessions have been signed out.');
       closeForm();
-      if (!resetting) await load();
+
 
     } catch (e) {
       setFormError(e.response?.status === 404 ? 'Member not found.' :
@@ -132,11 +121,11 @@ export default function Members() {
 
       if (type === 'Delete') {
 
-        if (confirm(`Delete ${m.name}?`)) {
+        if (confirm(text(`Delete ${m.name}?`,`${m.name} को हटाएँ?`))) {
 
           await api.delete('/members/' + m.id);
 
-          await load();
+
         }
       }
 
@@ -146,14 +135,12 @@ export default function Members() {
           active: !m.active
         });
 
-        await load();
+
       }
 
-      if (type === 'Properties') {
+      if (type === 'Member Details') {
 
-        const r = await api.get('/members/' + m.id);
-
-        setDetail(r.data);
+        setDetail(m.id);
       }
 
     } catch (e) {
@@ -167,15 +154,15 @@ export default function Members() {
 
   return (
 
-    <div className="stack">
+    detail?<MemberFinance detail={detail} close={()=>setDetail(null)}/>:<div className="stack">
 
       {/* Page Header */}
 
       <div className="page-title">
 
         <div>
-          <small>Committee members</small>
-          <h2>Members</h2>
+          <small><Label en="Committee members"/></small>
+          <h2><Label en="Members"/></h2>
         </div>
 
         <button
@@ -187,7 +174,7 @@ export default function Members() {
             setShowForm(true);
           }}
         >
-          <Plus /> Add member
+          <Plus /> <Label en="Add member"/>
         </button>
 
       </div>
@@ -195,15 +182,20 @@ export default function Members() {
       {/* Error Message */}
 
       {error && (
-        <p className="error">{error}</p>
+        <p className="error"><Label en={error}/></p>
       )}
 
       {/* Members List */}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status"><Label en={notice}/></p>}
 
       {members.map(m => (
 
-        <div className="member-row" key={m.id}>
+        <div className="member-row" key={m.id}
+          onContextMenu={e=>{e.preventDefault();setMenu(m.id)}}
+          onPointerDown={e=>{if(e.pointerType==='touch')hold.current=setTimeout(()=>setMenu(m.id),550)}}
+          onPointerMove={()=>clearTimeout(hold.current)}
+          onPointerUp={()=>clearTimeout(hold.current)}
+          onPointerCancel={()=>clearTimeout(hold.current)}>
 
           <div className="avatar">
             {m.name?.[0]?.toUpperCase()}
@@ -222,7 +214,7 @@ export default function Members() {
           <span className={
             m.active ? 'status' : 'status off'
           }>
-            {m.active ? 'Active' : 'Inactive'}
+            <Label en={m.active ? 'Active' : 'Inactive'}/>
           </span>
 
           <div className="menu-holder">
@@ -245,14 +237,14 @@ export default function Members() {
                   'Reset Password',
                   'Delete',
                   'Active / Deactive',
-                  'Properties'
+                  'Member Details'
                 ].map(x => (
 
                   <button
                     key={x}
                     onClick={() => action(x, m)}
                   >
-                    {x}
+                    <Label en={x}/>
                   </button>
 
                 ))}
@@ -272,7 +264,7 @@ export default function Members() {
       {!members.length && !error && (
 
         <div className="empty card">
-          No members yet. Add your first member.
+          <Label en="No members yet. Add your first member."/>
         </div>
 
       )}
@@ -288,8 +280,8 @@ export default function Members() {
 
           <form className="stack" onSubmit={save}>
 
-            {resetting && <p>Reset the password for <b>{form.name}</b> ({form.username}).
-              All existing sessions for this member will be signed out.</p>}
+            {resetting && <p><Label hi="पासवर्ड बदलें" en="Reset the password for"/> <b>{form.name}</b> ({form.username}).
+              <Label hi="इस सदस्य के सभी सक्रिय सत्र बंद हो जाएँगे।" en="All existing sessions for this member will be signed out."/></p>}
             {!resetting && [
               ['name', 'Member name'],
               ['mobile', 'Mobile number'],
@@ -323,12 +315,12 @@ export default function Members() {
             {editing && (resetting || form.password || form.confirmPassword) && <>
               <PasswordField label="Confirm Password" required value={form.confirmPassword}
                 onChange={e => setForm({ ...form, confirmPassword: e.target.value })} />
-              <small>Use at least 8 characters and at most 72 UTF-8 bytes.
+              <small><Label en="Use at least 8 characters and at most 72 UTF-8 bytes."/>
                 {!resetting && ' Changing the password signs this member out on all devices.'}</small>
             </>}
             {formError && <p className="error" role="alert">{formError}</p>}
             <button className="primary" disabled={saving}>
-              {saving ? 'Saving…' : resetting ? 'Reset Password' : 'Save member'}
+              <Label en={saving ? 'Saving…' : resetting ? 'Reset Password' : 'Save member'}/>
             </button>
 
           </form>
@@ -337,40 +329,6 @@ export default function Members() {
 
       )}
 
-      {/* Member Properties */}
-
-      {detail && (
-
-        <Modal
-          title="Member properties"
-          close={() => setDetail(null)}
-        >
-
-          <h3>{detail.member?.name}</h3>
-
-          <p>
-            {detail.member?.mobile} ·
-            {detail.member?.email}
-          </p>
-
-          <p>
-            Monthly installment:
-            ₹{detail.member?.monthlyInstallment}
-          </p>
-
-          <p>
-            Deposit records:
-            {detail.deposits?.length ?? 0}
-          </p>
-
-          <p>
-            Loan records:
-            {detail.loans?.length ?? 0}
-          </p>
-
-        </Modal>
-
-      )}
 
     </div>
   );

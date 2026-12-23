@@ -1,0 +1,5 @@
+.card.daily {--card-content-inline:0px}
+.daily .latest {color:#096143;font-weight:700}
+.daily .subtotal {color:#000;font-weight:700}
+.daily :is(.latest,.subtotal) small {color:inherit}
+.daily .metric b {overflow-wrap:anywhere;min-width:0}

@@ -1,0 +1,80 @@
+.dual{display:inline-flex;flex-direction:column;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.dual small{font-size:.78em;font-weight:400;color:#626780}
+.category{--accent:#6348df;--tint:#eeeaff}
+.category.green{--accent:#107552;--tint:#def6eb}
+.category.orange{--accent:#a54219;--tint:#fff0db}
+.category.blue{--accent:#285ab4;--tint:#e5efff}
+.category .section-head strong,.category .metric:last-child b{color:var(--accent)}
+.category .section-head strong{overflow-wrap:anywhere;min-width:0}
+.category .section-head>svg{flex:none}
+.category .section-head>.heading{display:flex;align-items:center;gap:8px;flex:1}
+.category .glyph{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:10px;color:var(--accent);background:var(--tint)}
+.category .metric{align-items:center;gap:6px}
+.category .metric b{text-align:right;overflow-wrap:anywhere}
+.payment{background:#f5f4fc;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.payment .card{min-width:0}
+.payment .bill-title{background:#6348df;color:white}
+.bill-title .dual small{color:#f2efff}
+.card.calculation{padding-inline:0}
+.calculation h3{margin:0 15px 10px}
+.bill-row{display:grid;grid-template-columns:minmax(0,1fr) 25% 6% 26%;padding:8px 15px;align-items:baseline;font-size:14px;line-height:1.35}
+.calculation>.bill-row{grid-template-columns:minmax(0,1fr) minmax(0,max-content);column-gap:8px}
+.calculation>.bill-row .dual,.calculation>.bill-row .value{grid-column:auto}
+.bill-row .dual{grid-column:1/4}
+.bill-row .value{grid-column:4;text-align:right}
+.bill-row .sub{grid-column:2;text-align:right}
+.cream{background:#fff0db;margin:0;padding:0;width:100%;border-radius:0}
+.cream .bill-row .dual{grid-column:1}
+.cream .arrears-title .dual{grid-column:1/-1}
+.bill-row .dash{grid-column:3;border-bottom:1px dashed #8f7050;margin:0 3px;align-self:baseline}
+.bill-row.subtotal .sub{border-top:1px solid #8f7050;padding-top:6px}
+.bill-row.minimum{margin-top:4px;border-top:1px solid #e3def5;font-weight:700;color:#543bc9}
+.cream{--sub-width:26%}
+.cream .bill-row{
+    grid-template-columns:calc(92% - 2 * var(--sub-width)) var(--sub-width) minmax(8%,1fr) fit-content(var(--sub-width));
+    overflow-wrap:anywhere;
+}
+.cream.wide{--sub-width:32%}
+.cream :is(.sub,.value){min-width:0;font-variant-numeric:tabular-nums}
+.metric-calculation .bill-row{padding-inline:calc(var(--card-padding) + var(--card-content-inline))}
+.metric-calculation .bill-row :is(.sub,.value){font-weight:700}
+.metric-calculation .cream:not([data-calculation="today"]) .dual{color:#82899a}
+.payment .field input,.payment .field select{width:100%;min-width:0}
+.payment .primary:disabled,.loan-actions button:disabled{opacity:.5;cursor:not-allowed}
+.loan-actions,.loan-actions>*{min-width:0;overflow-wrap:anywhere}
+.payment .detail{font-size:13px;color:#646b81}
+
+
+/* Embedded financial calculation: shared UI variant */
+.category.next-installment .section-head strong{color:#107552}
+/* Universal Financial Calculation Design Lock. Only the wrapper cancels the inset. */
+.embedded-calculation{
+    margin-inline:calc(0px - var(--card-padding));
+    min-width:0;
+    overflow-wrap:anywhere;
+    font-variant-numeric:tabular-nums;
+}
+.card-content .embedded-calculation{
+    margin-inline:calc(0px - var(--card-padding) - var(--card-content-inline));
+}
+.embedded-calculation h3{
+    margin-top:12px;
+}
+@media print{
+    .app-shell:has(.calculation,.metric-calculation,.financial-report){
+        max-width:none;margin:0;overflow:visible;padding-bottom:0;box-shadow:none;
+    }
+    .app-shell:has(.calculation,.metric-calculation,.financial-report) :is(.topbar,.bottom-nav){display:none}
+    .cream,.calculation,.metric-calculation,.bill-row,.financial-table tr{
+        break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact;
+    }
+    .financial-report .financial-table{overflow:visible}
+    .financial-report .financial-table table{table-layout:fixed;white-space:normal;font-size:8pt}
+    .financial-report .financial-table :is(th,td){white-space:normal!important;padding:3px;overflow-wrap:anywhere}
+    .app-shell .financial-report .financial-table .dual{display:block;min-width:0}
+    .financial-report .financial-table .dual small{display:block}
+    .financial-report .financial-table tfoot{display:table-row-group}
+    .financial-report .financial-table tr:first-child th:first-child:not([colspan]){width:5%}
+    .financial-report .financial-table a{display:inline;min-height:0}
+    .category:has(.cream){break-inside:avoid}
+}

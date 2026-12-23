@@ -1,0 +1,12 @@
+.financial-report,.financial-report > * {min-width:0;max-width:100%}
+.financial-table {overflow-x:auto;max-width:100%}
+.financial-table table {white-space:nowrap;width:100%;font-variant-numeric:tabular-nums}
+.financial-table :is(td,th):last-child {text-align:right}
+.financial-report a,.report-link {display:inline-flex;align-items:center;gap:.5rem;min-height:44px;font-weight:600}
+.report-link {justify-content:space-between;width:100%;border-top:1px solid currentColor;margin-top:.5rem;padding-top:.5rem}
+.financial-report .section-head,.category .section-head {min-height:44px}
+.financial-report :focus-visible,.category :focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+@media(max-width:480px){
+    .financial-table :is(th,td) {padding-inline:.6rem}
+    .financial-report .section-head {flex-wrap:wrap}
+}

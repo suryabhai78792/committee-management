@@ -49,7 +49,7 @@ function setup() {
     const ns = { sockets: new Map(), adapter: { rooms: new Map() } };
     for (const person of people) {
         const id = person._id;
-        ns.adapter.rooms.set('user:' + id, new Set([id]));
+        ns.adapter.rooms.set('committee:' + cid + ':user:' + id, new Set([id]));
         ns.sockets.set(id, { connected: true, handshake: { auth: { token: id } },
             data: { ready: true, userId: id, committeeId: cid, role: person.role, sessionId: id },
             emit: (event, body) => events.push({ id, event, body }) });

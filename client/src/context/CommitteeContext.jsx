@@ -1,0 +1,153 @@
+import {Label,useText} from '../components/Language';
+import {createContext,useContext,useEffect,useRef,useState} from 'react';
+import {useAuth} from './AuthContext';
+import {CreateCommittee} from '../pages/More';
+import api from '../services/api';
+
+const Context = createContext(null);
+export const useCommittee = () => useContext(Context);
+
+export function CommitteeProvider({children}) {
+    const {user,sessionId,loading,authError} = useAuth();
+    if (!user || !sessionId || loading || authError) return children;
+    const hint = ['selection',user.id,user.role,sessionId].join(':');
+    return <Selection key={hint} hint={hint}>{children}</Selection>;
+}
+
+function Selection({hint,children}) {
+    const {user,logout,restoreSession} = useAuth();
+    const [list,setList] = useState(null);
+    const [quota,setQuota] = useState(null);
+    const [active,setActive] = useState(null);
+    const [error,setError] = useState('');
+    const version = useRef(0);
+    const request = useRef(0);
+
+    const text=useText();
+    const committed = useRef(null);
+    const timer = useRef(null);
+    const controller = useRef(null);
+    function lock(ticket) {
+        if (ticket !== version.current) return;
+        clearTimeout(timer.current);
+        ++version.current;
+        committed.current=null;
+        sessionStorage.removeItem(hint);
+        delete api.defaults.headers.common['X-Committee-Id'];
+        setActive(null);
+        setError('Committee access changed. Verify access again.');
+        void refresh(active?.id);
+    }
+    function failed(ticket,restoring) {
+        if (ticket !== version.current) return;
+        if (!restoring && committed.current) return void choose(committed.current,true);
+        ++version.current;
+        setActive(null);
+        setError('Committee unavailable. Please select again.');
+    }
+    function confirm(ticket,id) {
+        if (ticket !== version.current) return;
+        clearTimeout(timer.current);
+        committed.current = id;
+        sessionStorage.setItem(hint,id);
+        setActive(a=>({...a,confirmed:true}));
+    }
+    async function choose(id,restoring=false) {
+        clearTimeout(timer.current);
+        controller.current?.abort();
+        controller.current = new AbortController();
+        const ticket = ++version.current;
+        setError('');
+        setActive(null);
+        try {
+            const {data} = await api.get('/committee',{signal:controller.current.signal,headers:{'X-Committee-Id':id}});
+            if (ticket !== version.current) return;
+            if (data.committee._id !== id) throw Error();
+            api.defaults.headers.common['X-Committee-Id'] = id;
+
+            setActive({id,ticket,restoring,verifiedCommittee:data});
+        } catch {
+            failed(ticket,restoring);
+        }
+    }
+    useEffect(()=>{
+        if (!active || active.confirmed) return;
+        // Hidden tabs deliberately suspend sockets. Only count visible connection time.
+        function arm() {
+            clearTimeout(timer.current);
+            if (!document.hidden) timer.current=setTimeout(()=>failed(active.ticket,active.restoring),10000);
+        }
+        arm();
+        document.addEventListener('visibilitychange',arm);
+        return ()=>{
+            clearTimeout(timer.current);
+            document.removeEventListener('visibilitychange',arm);
+        };
+    },[active]);
+    useEffect(()=>{
+        if (!active?.confirmed) return;
+        const guard = api.interceptors.response.use(undefined,e=>{
+            if (e.response?.status===403 && e.response.data?.message==='Committee unavailable' &&
+                e.config.headers.get('X-Committee-Id')===active.id) lock(active.ticket);
+            return Promise.reject(e);
+        });
+        return ()=>api.interceptors.response.eject(guard);
+    },[active]);
+    async function refresh(previousId) {
+        const n = ++request.current;
+        try {
+            const {data:{committees,quota}} = await api.get('/committees');
+            if (n !== request.current) return;
+            setQuota(quota);
+            setList(committees);
+            const saved = sessionStorage.getItem(hint);
+            if (saved && !committees.some(c=>c._id===saved)) {
+                committed.current=null;
+                clearTimeout(timer.current);
+                sessionStorage.removeItem(hint);
+                ++version.current;
+                setActive(null);
+                setError('Previous committee unavailable.');
+                // A reassigned Member can only enter the sole server-authorized committee.
+                // Reconfirm through /committee and the socket before displaying any data.
+                if(user.role==='Member' && committees.length===1)void restoreSession();
+            } else if (typeof previousId==='string' && user.role==='Member' && !committed.current &&
+                committees.length===1 && committees[0]._id!==previousId) {
+                // Refresh the Member assignment used by the message cache as well as the picker.
+                void restoreSession();
+            } else if (!committed.current && !active && (saved || committees.length===1)) {
+                void choose(saved || committees[0]._id);
+            }
+        } catch {
+            if (n === request.current) {
+                setQuota(null);
+                setError('Cannot verify committees.');
+            }
+        }
+    }
+    useEffect(()=>{
+        version.current = 0;
+        void refresh();
+        window.addEventListener('committee:list',refresh);
+        return ()=>{
+            clearTimeout(timer.current);
+            controller.current?.abort();
+            ++request.current;
+            ++version.current;
+            delete api.defaults.headers.common['X-Committee-Id'];
+            window.removeEventListener('committee:list',refresh);
+        };
+    },[]);
+    const picker = <select aria-label="Committee" style={{maxWidth:'100%'}} value={active?.id || ''} onChange={e=>choose(e.target.value)}>
+        <option value="" disabled>{text('Select committee')}</option>
+        {list?.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}
+    </select>;
+    if (!active) return <main className="card stack">
+        <h2><Label en={list ? 'Select committee' : 'Checking access…'}/></h2>
+        {list?.length ? picker : list && (user.role==='Admin' ? <CreateCommittee quota={quota} refresh={refresh}/> : <Label en="No committee available"/>)}
+        {error && <p role="alert"><Label en={error}/></p>}
+        <button onClick={()=>{void refresh()}}><Label en="Retry"/></button>
+        <button onClick={logout}><Label en="Logout"/></button>
+    </main>;
+    return <Context.Provider key={active.ticket} value={{...active,list,picker,quota,refresh,lock:()=>lock(active.ticket),confirm:()=>confirm(active.ticket,active.id)}}>{children}</Context.Provider>;
+}
