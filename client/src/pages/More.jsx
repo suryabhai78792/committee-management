@@ -87,14 +87,14 @@ export function SettingsPage(){
     <CreateCommittee quota={quota} refresh={refresh}/>
     <div className="card"><LanguageSetting/></div>
     {c && <form key={c.updatedAt} className="card stack" onSubmit={save}>
-      <label className="field"><Label en="Committee name"/><input required name="name" defaultValue={c.name}/></label>
+      <b>{c.name}</b>
       {last && <>
         <p>{c.duration} years · Due day {c.dueDay} · Asia/Kolkata</p>
         <label className="field"><Label en="Next month interest (%)"/><input name="rate" type="number" step="0.01" min="0" required defaultValue={last.rate}/></label>
         <label className="field"><Label en="Next month daily fine (₹)"/><input name="daily" type="number" step="0.01" min="0" required defaultValue={last.daily}/></label>
         {c.policies.map((v,i)=><small key={i}><Label en="From"/> {Math.floor(v.from/12)}-{v.from%12+1} · {v.rate}% · ₹{v.daily}/day</small>)}
       </>}
-      <button className="primary"><Label en="Save settings"/></button>
+      {last && <button className="primary"><Label en="Save settings"/></button>}
     </form>}
     {c && <CommitteeNotice/>}
     {summary.data?.dashboard.mature && <button className="primary" onClick={async()=>{

@@ -31,6 +31,24 @@
     .topline [aria-label=Profile] {order:1}
 }
 .local-clock {white-space:nowrap;font-size:clamp(10px,3vw,14px)}
+.mobile-time,.topline .msg-avatar{display:none}
+.drawer-top.identity{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;overflow-wrap:anywhere}
+.identity button{position:absolute;right:0;top:12px}
+.identity select{text-align:center}
+.identity .msg-avatar,.topline .msg-avatar{background:#d0e6df;color:#18483e;border-radius:50%;font-weight:700;place-items:center}
+.identity .msg-avatar{display:grid;width:68px;height:68px;font-size:24px}
+.distribution{background:white;white-space:nowrap;border-collapse:collapse;width:100%}
+.distribution :is(th,td){padding:10px;text-align:right;border-bottom:1px solid #eee}
+.distribution :is(th,td):nth-child(2){text-align:left}
+.distribution tfoot{font-weight:700}
+.member-details .personal-total{color:#107552}
+@media(max-width:767px){
+ .app-shell .topbar{padding-inline:6px}
+ .topline .local-clock,.topline [aria-label=Profile] svg{display:none}
+ .topline .msg-avatar{display:grid;width:30px;height:30px;font-size:12px}
+ .topline .mobile-time{display:block;flex:1;min-width:0;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+ .mobile-time>span{display:inline-block}
+}
 .summary-strip {flex-wrap:wrap;overflow-wrap:anywhere}
 .page .table-wrap {max-width:100%;overflow:auto}
 .app-shell .modal {border-radius:var(--ui-radius)}

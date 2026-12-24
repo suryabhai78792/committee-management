@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import {distribution} from './distribution.js';
 import {dailyCollection} from './dailyCollection.js';
 import {original as validateReceipt,projectDeposits} from './correctionLedger.js';
 import {projectExpenses} from './correctionProjection.js';
@@ -7,7 +8,7 @@ import {Committee,Deposit,Expense,Loan,Interest,Transaction,User} from '../model
 import {cents,decimal} from './money.js';
 export {cents,decimal} from './money.js';
 import {period,interest as chargeFor,policy} from './accounting.js';
-import {snapshot,accountView,memberOf} from './ledger.js';
+import {snapshot,accountView,memberOf,memberSubtotal} from './ledger.js';
 const keys=['paid','interest','fine','returned','issued','old','received','net','remaining','outstanding','due','basis','charge','expense'];
 function blank(){
     return Object.fromEntries(keys.map(k=>[k,0n]));
@@ -32,7 +33,13 @@ export function register(rows){
             values.interest=cents(r.charge)+cents(r.previous);
             values.fine=cents(r.fine);
         }
-        if(row.receipt)values.total=cents((row.adjustedReceipt||row.receipt).total);
+        // Receipt deposits leave the legacy cash fields at zero. Project the
+        // approved allocation without adding repayment to the paid total again.
+        if(row.receipt){
+            const receipt=row.adjustedReceipt||row.receipt;
+            values.loan=cents(receipt.repayment);
+            values.received=values.total=cents(receipt.total);
+        }
         for(const key of Object.keys(values))totals[key]+=values[key];
         return values;
     });
@@ -68,12 +75,12 @@ function reconcileReceipts(deposits,loans,transactions){
     for(const {loan,paid} of byLoan.values())check(paid===cents(loan.repaid));
 }
 
-export function calculate({committee,people,deposits,loans,interest,transactions,expenses=[]},user,year,month,now=new Date()){
+export function calculate({committee,people,deposits,loans,interest,transactions,expenses=[]},user,year,month,now=new Date(),shared=false){
     if(committee.duration)reconcileReceipts(deposits,loans,transactions);
     const accounts=new Map();
     function account(id){
         const key=String(id);
-        if(!accounts.has(key)) accounts.set(key,{id:key,months:new Map(),repaid:0n,distributed:0n,returned:0n});
+        if(!accounts.has(key)) accounts.set(key,{id:key,months:new Map(),count:0,repaid:0n,distributed:0n,returned:0n});
         return accounts.get(key);
     }
     for(const person of people)account(person._id).person=person;
@@ -91,7 +98,9 @@ export function calculate({committee,people,deposits,loans,interest,transactions
     let uncertain=false;
     for(const d of deposits){
         const r=entry(d,d.year*12+d.month-1);
-        r.paid+=cents(d.monthly);
+        const installment=cents(d.monthly);
+        if(installment)account(d.member).count++;
+        r.paid+=installment;
         r.interest+=cents(d.interest);
         if(r.interest>0n)r.depositInterest=true;
         r.fine+=cents(d.fine??0);
@@ -170,10 +179,12 @@ export function calculate({committee,people,deposits,loans,interest,transactions
         t.liabilities=cents(committee.liabilities);
         t.capital=t.received-t.expense;
         t.balance=t.opening+t.capital-t.outstanding-t.liabilities;
+        if(t.opening===0n && t.liabilities===0n)t.deductions=t.outstanding+t.expense;
     }
     if(user.role==='Member'){
         const a=account(user._id);
         const m=dashboard.member=total([a]);
+        m.count=a.count;
         const terms=a.person?.financialTerms||{};
         const scheduled=terms.year && terms.month && terms.dueAt;
         const current=at(a,scheduled?terms.year*12+terms.month-1:period(now));
@@ -185,6 +196,7 @@ export function calculate({committee,people,deposits,loans,interest,transactions
             m.fineShare=cents(terms.fineShare);
             m.expenseShare=m.expense;
             m.personal=m.paid+m.interestShare+m.fineShare-m.expenseShare;
+            m.totalAmount=memberSubtotal(m);
         }
         if(scheduled){
             m.nextMonth=terms.year+'-'+String(terms.month).padStart(2,'0');
@@ -207,7 +219,7 @@ export function calculate({committee,people,deposits,loans,interest,transactions
         dashboard.report={annual,totals,rates:annual.map((_,i)=>committee.duration?
             (year*12+i>=period(committee.startedAt)?policy(committee,year*12+i).rate:null):dashboard.rate)};
         if(month){
-            const allowed=user.role==='Admin'?rows:rows.filter(a=>a.id===String(user._id));
+            const allowed=user.role==='Admin'||shared?rows:rows.filter(a=>a.id===String(user._id));
             dashboard.report.members=allowed.map(a=>{
                 const index=year*12+month-1;
                 const row={name:a.person?.name||'Former member',...at(a,index)};
@@ -263,7 +275,10 @@ export async function summary(req,res){
             await projectExpenses(expenses,session);
             const records={committee,people,deposits,loans,interest,transactions,expenses};
             const now=new Date();
-            const dashboard=calculate(records,req.user,Number(year),Number(month),now);
+            const shared=req.query.report==='committee' && !!month;
+            const dashboard=calculate(records,req.user,Number(year),Number(month),now,shared);
+            if(shared && req.user.role!=='Admin')delete dashboard.report.loanEvents;
+            if(!year)dashboard.expenses=expenses.map(({date,category,purpose,amount})=>({date,category,purpose,amount}));
             if(req.user.role==='Admin' && !year && !month && !dashboard.warning)
                 dashboard.daily=dailyCollection(records,now);
             if(committee.duration){
@@ -275,7 +290,7 @@ export async function summary(req,res){
                 dashboard.period=state.life.p;
                 if(dashboard.committee.balance!==decimal(state.cash))throw new RangeError('Cash mismatch');
                 if(dashboard.report?.members && !state.life.mature && Number(year)*12+Number(month)-1===state.life.p){
-                    const allowed=people.filter(u=>!dashboard.member || String(u._id)===String(req.user._id));
+                    const allowed=people.filter(u=>shared || !dashboard.member || String(u._id)===String(req.user._id));
                     let total=0n,known=true;
                     for(const [i,row] of dashboard.report.members.entries()){
                         if(row.status==='Unpaid' && allowed[i]){
@@ -294,6 +309,7 @@ export async function summary(req,res){
                     for(const k of ['paid','fine'])totals[k]=decimal(dashboard.report.members.reduce((s,r)=>s+cents(r[k]),0n));
                     totals.due=known?decimal(total):null;
                 }
+                if(req.query.report==='distribution')dashboard.distribution=distribution(state);
                 if(dashboard.member){
                     const view=await accountView(state,memberOf(state,String(req.user._id)));
                     dashboard.member={...view.personal,interest:dashboard.member.interest,fine:dashboard.member.fine};

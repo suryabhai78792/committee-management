@@ -58,7 +58,7 @@ export function Report({view}){
     const year=/^[1-9]\d{3}$/.test(params.get('year'))?Number(params.get('year')):now.getUTCFullYear();
     const month=/^([1-9]|1[0-2])$/.test(params.get('month'))?Number(params.get('month')):now.getUTCMonth()+1;
     const events=view==='transactions',member=view==='members',loan=view==='loans'||events;
-    const query=usePage('/summary',{year,month});
+    const query=usePage('/summary',{year,month,...(member?{report:'committee'}:{})});
     const data=query.data?.dashboard;
     const report=data?.report;
     const selected=report?.annual[month-1];

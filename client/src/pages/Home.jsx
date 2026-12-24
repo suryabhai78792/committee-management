@@ -1,6 +1,6 @@
 import {usePage,useScope} from '../services/queryKeys';
 import {useQueryClient} from '@tanstack/react-query';
-import {Label,LanguageSetting} from '../components/Language';
+import {Label} from '../components/Language';
 import {Wallet,Landmark,Coins,User,Calendar,HandCoins} from 'lucide-react';
 import {useEffect,useState} from 'react';
 import api from '../services/api';
@@ -11,11 +11,11 @@ import {Link,useSearchParams} from 'react-router-dom';
 import {Report,Metrics,amount} from './FinancialReport';
 import DailyCollection from '../components/DailyCollection';
 import DashboardPanel from '../components/DashboardPanel';
-import ProfitHistory from '../components/ProfitHistory';
+import Distribution from './Distribution';
 import {FinancialCalculation} from '../components/FinancialCalculation';
 import {paymentWindow} from '../utils/paymentWindow';
 
-function CommitteeCards({data:t}){
+function CommitteeCards({data:t,expenses=[]}){
     return <>
         <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={amount(t.received)}>
             <Link data-report-content="" to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
@@ -27,10 +27,17 @@ function CommitteeCards({data:t}){
                 <Metrics data={t} fields={['issued','returned','outstanding']}/>
             </Link>
         </Card>
+        <Card icon={Coins} title="Committee Expense Details" value={amount(t.expense)}>
+            {expenses.map(({date,category,purpose,amount:value},i)=><div className="metric" key={i}>
+                <span>{date} · {category} · {purpose}</span><b>{amount(value)}</b>
+            </div>)}
+            <Metrics data={t} fields={['expense']} labels={{expense:'Total Committee Expense'}}/>
+        </Card>
         <Card icon={Wallet} tone="" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={amount(t.balance)}>
-            <Metrics data={t} fields={t.deductions!=null
+            <Metrics data={t} labels={{expense:'Total Committee Expense',outstanding:'Remaining Loan',deductions:'Combined Deduction'}} fields={t.deductions!=null
                 ?['received',['outstanding','expense','deductions'],'balance']
                 :['opening',['received','expense','capital'],['issued','returned','minusLoan'],'liabilities','balance']}/>
+            <Link to="?report=distribution">Committee Balance Distribution →</Link>
         </Card>
     </>;
 }
@@ -42,13 +49,13 @@ function MemberDetails({data:m}){
         ['interestShare','कुल ब्याज का हिस्सा','Total Interest Share'],
         ['fineShare','कुल फाइन का हिस्सा','Total Fine Share'],
         ['totalAmount','कुल राशि','Total Amount'],
-        ['expenseShare','कुल खर्च का हिस्सा','Total Expense Share'],
+        ['expenseShare','कमेटी खर्च का हिस्सा','Committee Expense Share'],
         ['personal','कुल व्यक्तिगत बैलेंस','Total Personal Balance']
     ];
     return <>
         {rows.map(([key,hi,en])=><div key={key} className={key==='paid'?'metric installment-count':'metric'}>
             <Label hi={hi} en={en}/>
-            <b>{key==='expenseShare' && Number(m[key])>0?'− ':''}{amount(m[key])}</b>
+            <b className={key==='personal'?'personal-total':undefined}>{key==='expenseShare' && Number(m[key])>0?'− ':''}{amount(m[key])}</b>
         </div>)}
         {m.totalAmount===null && m.personal!=null && <p role="alert"><Label hi="व्यक्तिगत बैलेंस का मिलान आवश्यक है" en="Personal balance needs reconciliation"/></p>}
     </>;
@@ -66,10 +73,9 @@ export function PersonalCards({data:m,admin=false}){
             {m.settlement && <p><Label en={m.settlement.status}/> · <Label hi="समायोजन" en="Offset"/> {amount(m.settlement.offset)} · <Label hi="कमी" en="Shortfall"/> {amount(m.settlement.shortfall)}</p>}
             {!m.dueAt && !m.settlement && <p className="muted"><Label hi="देय माह, तिथि और बकाया स्थिति की पुष्टि बाकी है।" en="Due month, date and overdue status await a confirmed schedule."/></p>}
         </Card>}
-        <Card icon={User} tone="green member-details" title={<Label hi="सदस्य विवरण" en="Member Details"/>} value={amount(m.personal)}>
+        <Card icon={User} tone="green member-details" title="Member Balance" value={amount(m.personal)}>
             <MemberDetails data={m}/>
             {m.profitHistory?.some(e=>e.status==='Provisional') && <small><Label hi="लाभ का अंतिम मिलान अवधि पूरी होने पर होगा" en="Includes provisional profit until maturity"/></small>}
-            <ProfitHistory items={m.profitHistory}/>
         </Card>
         <Card icon={Coins} tone="orange" title={<Label hi="सदस्य ऋण विवरण" en="Member Loan Details"/>} value={amount(m.outstanding)}>
             <Metrics data={m} fields={['issued','returned','outstanding']}
@@ -82,11 +88,11 @@ export default function Home(){
     const {user,sessionId}=useAuth();
     const [params]=useSearchParams();
     const view=params.get('report');
-    const report=['finance','loans','members','transactions'].includes(view);
+    const report=['finance','loans','members','transactions','distribution'].includes(view);
     const summary=usePage('/summary',{},!report);
     const client=useQueryClient();
     const scope=useScope();
-    const {id,list,picker}=useCommittee();
+    const {id}=useCommittee();
     const period=summary.data?.dashboard?.period;
     const [assessmentError,assess]=useState(false);
     useEffect(()=>{
@@ -112,6 +118,7 @@ export default function Home(){
         window.addEventListener('online',sync);
         return ()=>{live=false;window.removeEventListener('online',sync)};
     },[id,period,user.role,sessionId]);
+    if(view==='distribution')return <Distribution/>;
     if(report)return <Report view={view}/>;
     const data=summary.data?.dashboard;
     const warning=summary.isError?'Could not confirm summary':summary.isPaused?'Offline · summary may be stale':'';
@@ -119,13 +126,11 @@ export default function Home(){
     return <>
         <DashboardPanel key={id} role={user.role}/>
         <div className="stack">
-        <div className="welcome"><div style={{minWidth:0,overflowWrap:'anywhere'}}>{list.length>1?picker:<h2>{list.find(c=>c._id===id)?.name}</h2>}</div><span className="pill">{user.role}</span></div>
         {warning && <PageState query={summary} subject="Live summary"/>}
         {assessmentError && <p role="alert"><Label en="Monthly assessment pending confirmation"/></p>}
         {user.role==='Member' && data.member && <PersonalCards data={data.member}/>}
         {user.role==='Admin' && <DailyCollection key={id} data={warning?null:data.daily} refresh={summary.refetch}/>}
-        <CommitteeCards data={data.committee}/>
-        {user.role==='Member' && <details className="card"><summary>Settings</summary><LanguageSetting/></details>}
+        <CommitteeCards data={data.committee} expenses={data.expenses}/>
         {data.mature && <p><Label en="Committee matured · Settlement review required"/></p>}
         <small className="muted"><Label hi="— रिकॉर्ड या नियम की पुष्टि बाकी है।" en="— Pending confirmed records or rules."/> {data.warning && <Label hi="कुछ रिकॉर्ड का मिलान बाकी है।" en="Some records require reconciliation."/>}</small>
     </div></>;

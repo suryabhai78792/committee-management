@@ -6,7 +6,7 @@ import {Adjustment,receiptHash} from '../controllers/correctionLedger.js';
 import {User} from '../models/index.js';
 import {cents,decimal} from '../controllers/money.js';
 
-export async function verifyCorrections({api,a,b,b2,c,group},{path,v1,v2,extra,p,receipt}){
+export async function verifyCorrections({api,a,b,b2,c,group},{path,v1,v2,extra,p,receipt,review}){
     const d=(await api(b,path)).deposits[0];
     const immutable=await Deposit.findById(d._id).lean();
     const op=fields=>({...fields,operationId:randomUUID()});
@@ -149,6 +149,7 @@ export async function verifyCorrections({api,a,b,b2,c,group},{path,v1,v2,extra,p
     assert.match(result.find(x=>x.status==='rejected').reason.message,/409/);
     assert.equal(await Change.countDocuments({_id:ready.id}),(await history(ready)).state==='APPLIED'?1:0);
     console.log('PASS Apply-time lock and membership checks, expiry evidence, stale source and cancel race');
+    if(review)await review(deposit);
     // Independent V1-only synthetic chain on the other receipt.
     const old=await Deposit.findOne({member:extra[0].id}).lean();
     const loan=await Loan.create({committee:group.id,member:old.member,principal:100,repaid:1,

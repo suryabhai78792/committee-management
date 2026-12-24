@@ -99,6 +99,7 @@ export default function Deposit(){
         try{
             await submit('/committee/expenses',Object.fromEntries(new FormData(form)));
             form.reset();
+            toggle(false);
             setNotice('Expense posted');
         }catch(error){
             setNotice(error.response?.data?.message||'Check Expense History before retrying');
@@ -123,7 +124,7 @@ export default function Deposit(){
                 <button className="inline-flex items-center gap-1.5 rounded-md bg-green-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-green-800" data-action="add" disabled={!id} onClick={()=>{open(true);setReceipt(null);toggle(false)}}><Plus size={15}/>Add record</button>
             </div>}
         </div>
-        {receipt && <PaymentDetails bill={receipt}/>}
+        {receipt && <><PaymentDetails bill={receipt}/><button className="primary" onClick={()=>setReceipt(null)}>Dismiss receipt</button></>}
         {show&&<>
             <label className="field"><Label en="Member"/><select value={id} onChange={e=>select(e.target.value)}>
                 {members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
@@ -145,6 +146,7 @@ export default function Deposit(){
                 <Link to="/history?expenses=1"><Label en="Expense History"/></Link>
             </form>
         </section>}
+        {!expense && notice && <p role="status">{notice}</p>}
         {!show&&<Register period={period} change={change}/>}
         <Link to="/history"><Label en="Receipt history"/></Link>
     </div>;

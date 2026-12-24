@@ -6,6 +6,7 @@ import * as c from '../controllers/appController.js';
 import { protect, allow } from '../middleware/auth.js';
 import rateLimit from 'express-rate-limit';
 import {summary} from '../controllers/finance.js';
+import {names} from '../controllers/nameRequests.js';
 import {expenseHistory} from '../controllers/expenses.js';
 import {write,status} from '../controllers/financialWrites.js';
 import {overview} from '../controllers/ledger.js';
@@ -55,6 +56,9 @@ async function scoped(req,res,next) {
 }
 
 router.get('/committee', protect, scoped, asyncRoute(c.committeeInfo));
+router.get('/committee/name-requests',protect,scoped,allow('Admin','Member'),asyncRoute(names));
+router.post('/committee/name-requests',protect,scoped,allow('Admin'),asyncRoute(names));
+router.post('/committee/name-requests/:id/approve',protect,scoped,allow('Member'),asyncRoute(names));
 router.put('/committee', protect, scoped, allow('Admin'), asyncRoute(c.updateCommittee));
 router.get('/members', protect, scoped, allow('Admin'), asyncRoute(c.listMembers));
 router.post('/members', protect, scoped, allow('Admin'), asyncRoute(c.addMember));

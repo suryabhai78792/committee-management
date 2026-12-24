@@ -35,10 +35,11 @@ export async function committeeInfo(req, res) {
   res.json({ committee: c });
 }
 export async function updateCommittee(req,res){
-  const {name,rate,daily}=req.body;
-  if(typeof name!=='string' || !name.trim() || Object.keys(req.body).some(k=>!['name','rate','daily'].includes(k)))
+  const {rate,daily}=req.body;
+  if(Object.hasOwn(req.body,'name'))return res.status(403).json({message:'Member approval required'});
+  if(rate==null || daily==null || Object.keys(req.body).some(k=>!['rate','daily'].includes(k)))
       return res.status(400).json({message:'Invalid settings'});
-  const update={$set:{name:name.trim()},$inc:{financeRevision:1}};
+  const update={$inc:{financeRevision:1}};
   if(rate!=null || daily!=null){
       if(!req.user.selectedCommittee.duration)return res.status(409).json({message:'Legacy policy needs review'});
       try{cents(rate);cents(daily)}catch{return res.status(400).json({message:'Invalid rate or fine'})}

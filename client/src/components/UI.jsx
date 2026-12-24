@@ -2,7 +2,7 @@ import {Label,LanguageScope} from './Language';
 import { useState,useId,useRef,useEffect } from 'react';
 import { ChevronDown, ChevronRight, X, LoaderCircle } from 'lucide-react';
 export const money = n => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(n||0));
-export function Card({title, value, children, defaultOpen=true,showValueWhenOpen=false,icon:Icon,tone=''}) {
+export function Card({title, value, children, defaultOpen=false,showValueWhenOpen=false,icon:Icon,tone=''}) {
  const [open,setOpen]=useState(defaultOpen);
  if(Icon)return <section className={'card category '+tone}>
    <button type="button" className="section-head" aria-expanded={open} onClick={()=>setOpen(!open)}>

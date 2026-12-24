@@ -33,6 +33,12 @@ async function baseline(ctx){
     }});
 }
 export async function run(ctx){
+    if(process.argv.includes('--installment-lock'))return (await import('./installmentLock.mjs')).verify(ctx,go);
+    if(process.argv.includes('--language-routes')){
+        const {routes}=await import('./displayLock.mjs');
+        return browser({...ctx,scenario:device=>routes(ctx,device,go)});
+    }
+    if(process.argv.includes('--uir13'))return (await import('./uir13.mjs')).compare(ctx,go);
     if(process.argv.includes('--owner-review'))return (await import('./ownerReview.mjs')).review(ctx);
     if(process.argv.includes('--release-safety'))return (await import('./releaseSafety.mjs')).verify(ctx);
     if(process.argv.includes('--queue'))return (await import('./verifyFinancialQueue.mjs')).verifyQueue(ctx,go);
@@ -66,6 +72,15 @@ async function check(ctx){
     for(let i=0;i<4;i++)extra.push(await User.create({name:'Synthetic '+i,username:'test'+i,
         committee:group.id,role:'Member',monthlyInstallment:i===0?50000:1000,password:original.password}));
     const v1=await login(extra[0]),v2=await login(extra[1]);
+    if(process.argv.includes('--display-edges')){
+        await Committee.updateOne({_id:group.id},{$set:{dueDay:Math.max(5,Math.min(day(now),28)),policies:[{from:start,rate:2,daily:0}]}});
+        for(const [user,m,principal] of [[extra[0],p,15000],[extra[1],p-1,98765432]]){
+            await fixtureLoan({committee:group.id,member:user.id,principal,
+                issuedAt:new Date(Date.UTC(Math.floor(m/12),m%12,1)),approvalId:new mongoose.Types.ObjectId()});
+        }
+        const {edges}=await import('./displayLock.mjs');
+        return browser({...ctx,scenario:device=>edges(device,api,v1,v2)});
+    }
     if(process.argv.includes('--profit')){
         const {verifyProfit}=await import('./verifyProfit.mjs');
         return verifyProfit(ctx,{extra,v1,v2,p,fixtureLoan,go});
@@ -108,22 +123,37 @@ async function check(ctx){
     assert.equal((await api(b,path)).deposits[0].receipt.id,one.receipt.id);
     assert.equal((await api(a,path)).deposits.length,1);
     assert.equal((await api(v1,path)).deposits.length,0);
-    await api(a,'committee',{name:'Updated',rate:3,daily:15},200,'PUT');
+    await api(a,'committee',{name:'Updated',rate:3,daily:15},403,'PUT');
+    assert.equal((await Committee.findById(group.id)).name,group.name);
+    await api(a,'committee',{rate:3,daily:15},200,'PUT');
+    console.log('PASS direct committee rename denied; financial policy update allowed');
     assert.deepEqual((await api(b,path)).deposits[0].receipt,one.receipt);
     const dashboard=(await api(b,'summary')).dashboard;
     assert.equal(dashboard.member.count,1);
-    assert.equal(dashboard.member.nextInstallment,null);
-    assert.equal(dashboard.member.payable,'0.00');
+    assert.ok(dashboard.member.nextInstallment);
+    const next=dashboard.member.nextInstallment;
+    assert.equal(next.installment,'1000.00');
+    assert.equal(next.basis,'9500.00');
+    assert.equal(next.rate,3);
+    assert.equal(next.charge,'285.00');
+    assert.equal(next.fine,'0.00');
+    assert.equal(next.minimum,'1285.00');
+    assert.deepEqual(next.arrears,[]);
+    console.log('PASS next installment projected after current payment');
+    assert.equal(dashboard.member.payable,next.minimum);
     assert.equal(dashboard.member.status,'Paid');
     console.log('PASS paid installment is not payable again');
     assert.equal(dashboard.daily,undefined);
-    assert.equal(dashboard.member.charge,'200.00');
+    assert.equal(dashboard.member.charge,next.charge);
     console.log('PASS A01, deposit rollback, replay, immutable receipt, opening principal, tenant and member scope');
     if(process.argv.includes('--dashboard'))return (await import('./dashboardReview.mjs')).verify(ctx,p,v1);
     if(process.argv.includes('--preview'))return (await import('./previewReview.mjs')).review(ctx,p,go);
     if(process.argv.includes('--corrections')){
         const {verifyCorrections}=await import('./verifyCorrections.mjs');
-        return verifyCorrections(ctx,{path,v1,v2,extra,p,receipt:one.receipt});
+        const review=process.argv.includes('--display-receipts')
+            ?async deposit=>(await import('./displayLock.mjs')).receipts(ctx,deposit,extra[3],go,browser)
+            :undefined;
+        return verifyCorrections(ctx,{path,v1,v2,extra,p,receipt:one.receipt,review});
     }
     if(process.argv.includes('--publications')){
         const {verifyDelivery}=await import('./delivery.mjs');
@@ -341,8 +371,12 @@ async function visual(ctx,extra){
             await page.cmd('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:width<700});
             await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
             const key=name+'-'+width;
+            if(/^(admin|member|zero)-/.test(name)){
+                const {receiptLanguage}=await import('./displayLock.mjs');
+                await receiptLanguage(page,key,name.includes('-both')?'both':'en');
+            }
             const groups=name.startsWith('zero-')?[]:['arrears'];
-            if(/^(next-installment|dynamic-padding)/.test(name))groups.push('received','capital','minusLoan');
+            if(/^(next-installment|dynamic-padding)/.test(name))groups.push('deductions');
             await verifyCalculation(page,key,groups,name.includes('-both')?'both':'en',
                 width===390 && !name.startsWith('dynamic-'));
             await capture(page,key);
@@ -410,7 +444,7 @@ async function visual(ctx,extra){
         await admin.wait('document.querySelectorAll(".daily .sub").length===3','daily details');
         for(const width of [...widths,390]){
             await admin.cmd('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:width<700});
-            await verifyCalculation(admin,'daily-'+width,['today','received','capital','minusLoan'],'both');
+            await verifyCalculation(admin,'daily-'+width,['today','deductions'],'both');
         }
         console.log('PASS daily alignment and full width');
         if(process.argv.includes('--next-installment')){
@@ -433,10 +467,14 @@ async function visual(ctx,extra){
                         const card=document.querySelector('.next-installment');
                         return [card.querySelector('time').innerText,...Array.from(card.querySelectorAll('.calculation > .bill-row .value'),e=>e.innerText)];
                     })()`);
-                    assert.deepEqual(details,[new Date(member.dueAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}),
+                    const due=new Date(member.dueAt);
+                    const start=new Date(+due-4*86400000);
+                    const format=d=>d.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
+                    const windowStart=format(start).slice(2)===format(due).slice(2)?format(start).slice(0,2):format(start);
+                    assert.deepEqual(details,[windowStart+'..'+format(due),
                         ...[quote.installment,quote.charge,quote.fine,quote.minimum].map(v=>'₹'+Number(v).toLocaleString('en-IN',{minimumFractionDigits:Number(v)%1?2:0}))]);
                     await click(unpaid,'.next-installment button.section-head');
-                    await unpaid.wait('document.querySelector(".next-installment strong")','collapsed payable');
+                    await unpaid.wait('document.querySelector(".next-installment .section-head[aria-expanded=false] strong")','collapsed payable');
                     assert.deepEqual(await unpaid.evaluate(`(()=>{const e=document.querySelector('.next-installment strong');return [e.innerText,getComputedStyle(e).color]})()`),[details.at(-1),'rgb(16, 117, 82)']);
                     await click(unpaid,'.next-installment button.section-head');
                     await unpaid.wait('document.querySelector(".next-installment .calculation")','reopened');
@@ -484,8 +522,8 @@ async function visual(ctx,extra){
         await self.wait('location.pathname!=="/deposit"','member denied');
         assert.equal(await self.evaluate('!!document.querySelector(".expense")'),false);
         await go(admin,'/deposit');
-        await admin.wait('document.querySelector(".expense summary")','expense');
-        await click(admin,'.expense summary');
+        await admin.wait('document.querySelector("[data-action=expense]")','expense');
+        await click(admin,'[data-action=expense]');
         await admin.evaluate(`(()=>{
             const f=document.querySelector(".expense form");
             f.elements.amount.value="1.01";
@@ -498,7 +536,7 @@ async function visual(ctx,extra){
             await go(page,'/history?expenses=1');
             await page.wait('document.body.innerText.includes("Synthetic trip")','expense history');
         }
-        assert.ok(await self.evaluate('document.body.innerText.includes("Your share")'));
+        assert.ok(await self.evaluate('document.body.innerText.includes("आपका हिस्सा")'));
         console.log('PASS expense posting, history and role isolation');
         for(const lang of ['both','en']){
             for(const [page,role] of [[admin,'admin'],[self,'member']]){
@@ -533,8 +571,8 @@ async function visual(ctx,extra){
                 assert.equal(await page.evaluate('!!document.querySelector(".calculation [lang=hi]")'),lang==='both');
             }
             await go(admin,'/deposit');
-            await admin.wait('document.querySelector("main button.primary:enabled")','add deposit');
-            await click(admin,'main button.primary');
+            await admin.wait('document.querySelector("main [data-action=add]:enabled")','add deposit');
+            await click(admin,'main [data-action=add]');
             for(const [idx,n] of [[1,1],[3,2]]){
                 await admin.wait('document.querySelector("main select")','member picker');
                 await admin.evaluate(`(()=>{let el=document.querySelector('main select');el.value="${extra[idx].id}";el.dispatchEvent(new Event("change",{bubbles:true}))})()`);
@@ -544,8 +582,14 @@ async function visual(ctx,extra){
         }
         const bill=(await api(a,'loans/overview?member='+extra[3].id)).bill;
         await admin.evaluate('document.querySelector("form input").focus()');
+        await admin.wait(`(()=>{const s=getComputedStyle(document.querySelector('form input:focus'));
+            return s.outlineStyle==='none' && s.boxShadow!=='none' && s.borderColor==='rgb(128, 104, 237)'})()`,'original field focus');
         await admin.cmd('Input.insertText',{text:bill.minimum});
         const watcher=await device(await ctx.login(extra[3]),true);
+        const register=await device(a,true);
+        await go(register,'/deposit');
+        await register.wait('document.querySelector(".table-wrap tfoot")','register before payment');
+        assert.ok(await register.evaluate('!document.querySelector(".table-wrap tbody").innerText.includes("Synthetic 3")'));
         await go(watcher,'/history');
         await watcher.wait('document.body.innerText.includes("No records found")','empty history');
         await admin.network(true);
@@ -556,6 +600,8 @@ async function visual(ctx,extra){
         await admin.wait('document.body.innerText.includes("Already collected") || document.body.innerText.includes("Confirmed")','reconnect');
         await ctx.until(async()=>await Deposit.countDocuments({member:extra[3].id})===1);
         await watcher.wait('document.querySelector(".open-receipt")','live receipt');
+        await register.wait('document.querySelector(".table-wrap tbody")?.innerText.includes("Synthetic 3")','live monthly register');
+        console.log('PASS scoped register refresh without navigation');
         await capture(watcher,'live-history');
         await go(self,'/');
         await self.wait('document.querySelector(".welcome")','home after history');

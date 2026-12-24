@@ -83,8 +83,8 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                 await evaluate('localStorage.setItem("committee_token",' + JSON.stringify(user.token) + ')');
             }
             await cmd('Page.navigate', { url: origin + (scenario ? '/' : user ? '/messages' : '/login') });
-            if(process.argv[4]==='Quota')await wait('document.querySelector(".resource-capacity")','quota form');
-            else await wait(['CFD','CFD13'].includes(process.argv[4]) ? 'document.querySelector(".welcome")' : scenario ? 'document.querySelector(\'select[aria-label=Committee]\')' : user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
+            if(process.argv[4]==='Quota'||(process.argv.includes('--installment-lock') && user?.user?.role==='Admin'))await wait('document.querySelector(".resource-capacity")','quota form');
+            else await wait(['CFD','CFD13'].includes(process.argv[4]) ? 'document.querySelector(".welcome, main.page .stack .section-head")' : scenario ? 'document.querySelector(\'select[aria-label=Committee]\')' : user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
             const write = async text => {
                 await evaluate('document.querySelector(".chat-compose input").focus()');
                 await cmd('Input.insertText', { text });

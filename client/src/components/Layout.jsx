@@ -2,6 +2,9 @@ import {useSocket} from '../context/SocketContext';
 import {Label,LanguageSetting,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
+import {Avatar} from './MessageInfo';
+import NameRequest from './NameRequest';
+import {useLayoutEffect,useRef} from 'react';
 import {useCommittee} from '../context/CommitteeContext';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Bell, UserCircle, Home, Wallet, Users, History, X, LogOut, Download, Settings, Clock, MessageCircle, CalendarDays } from 'lucide-react';
@@ -21,6 +24,26 @@ function MessageBell({ receipts, open }) {
 
 const noSubscription = () => () => {};
 const noCount = () => null;
+
+function MobileClock({mode,now}){
+ const ref=useRef(null);
+ const date=now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ useLayoutEffect(()=>{
+   const box=ref.current;
+   function fit(){
+     if(!box.clientWidth)return;
+     const line=box.firstElementChild;
+     line.style.fontSize='16px';
+     const size=16*box.clientWidth/line.getBoundingClientRect().width;
+     line.style.fontSize=Math.floor(size*10)/10+'px';
+   }
+   const observer=new ResizeObserver(fit);
+   observer.observe(box);
+   fit();
+   return ()=>observer.disconnect();
+ },[date,now.getHours()]);
+ return <span className="mobile-time" ref={ref}><span>{date} | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span></span>;
+}
 
 export default function Layout() {
  const {ready}=useSocket();
@@ -59,7 +82,8 @@ export default function Layout() {
      <div className="topline">
        <strong className="desktop-title">Committee Management</strong>
        <span className="desktop-status">{ready?'Online':'Offline'} <CalendarDays size={16}/></span>
-       <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/></button>
+       <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/><Avatar name={user.name}/></button>
+       <MobileClock mode={mode} now={now}/>
        <span className="local-clock"><span>{now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span> | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>
        <MessageBell receipts={feed?.receipts} open={()=>nav('/messages')}/>
      </div>
@@ -76,10 +100,13 @@ export default function Layout() {
    </nav>
    {drawer&&<LanguageScope kind="en"><div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
-       <div className="drawer-top"><UserCircle size={48}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
-         <b>{user?.name}</b><small>{user?.email||user?.username}</small>
+       <div className="drawer-top identity"><Avatar name={user.name}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
+         <b>{user.name}</b>{user.email && <small>{user.email}</small>}
+         {user.address && <small>{user.address}</small>}
+         {selection.list.length>1?selection.picker:<span>{selection.list.find(c=>c._id===selection.id)?.name}</span>}
+         <small>{user.role}</small>
        </div>
-       {selection.list.length>1 && selection.picker}
+       <NameRequest admin={admin}/>
        {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
          <Icon size={19}/><Label hi={hi} en={label}/>
        </button>)}

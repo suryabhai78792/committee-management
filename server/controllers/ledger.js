@@ -86,18 +86,33 @@ export function details(state,r){
             ready:v.approved && cents(request.amount)<=cents(limits.eligible)}};
 }
 
+// Display projection only. Never replace the ledger balance or settlement basis.
+export function memberSubtotal(r){
+    const gross=r.paid+r.interestShare+r.fineShare;
+    return gross-r.expenseShare===r.personal?gross:null;
+}
+
 export async function accountView(state,r){
     const {c,life,now}=state;
     const bills=await ledger(state,r);
     const info=details(state,r);
     const bill=life.mature?null:quote(c,r,now,bills);
     const progress=r.issued?Number((r.returned*10000n+r.issued/2n)/r.issued)/100:0;
-    const personal={paid:decimal(r.paid),count:r.count,profitHistory:r.profitHistory,interestShare:decimal(r.interestShare),fineShare:decimal(r.fineShare),
+    const subtotal=memberSubtotal(r);
+    const personal={totalAmount:subtotal===null?null:decimal(subtotal),paid:decimal(r.paid),count:r.count,profitHistory:r.profitHistory,interestShare:decimal(r.interestShare),fineShare:decimal(r.fineShare),
         expenseShare:decimal(r.expenseShare),personal:decimal(r.personal),issued:decimal(r.issued),returned:decimal(r.returned),outstanding:decimal(r.principal),
         progress,left:r.issued?Math.round((100-progress)*100)/100:0};
-    if(bill){
+    let display=bill;
+    if(bill && info.paid){
+        const p=life.p+1;
+        const next=new Date(Date.UTC(Math.floor(p/12),p%12,1));
+        display=lifecycle(c,next).mature?null:quote(c,r,next,
+            await ledger({...state,life:lifecycle(c,next),now:next},r));
+    }
+    if(display){
+        const bill=display;
         Object.assign(personal,{
-            nextInstallment:info.paid?null:{
+            nextInstallment:{
                 month:bill.month,
                 installment:bill.installment,
                 basis:bill.basis,
@@ -111,9 +126,11 @@ export async function accountView(state,r){
                 minimum:bill.minimum
             },
             basis:bill.basis,charge:bill.charge,installment:bill.installment,
-            fineDue:info.paid?'0.00':bill.fine,previous:bill.previous,nextMonth:bill.month,
+            fineDue:bill.fine,previous:bill.previous,nextMonth:bill.month,
             dueAt:bill.month+'-'+String(c.dueDay).padStart(2,'0')+'T23:59:59+05:30',
-            payable:info.paid?'0.00':bill.minimum,status:info.paid?'Paid':bill.late?'Overdue':'Upcoming'});
+            payable:bill.minimum,status:info.paid?'Paid':bill.late?'Overdue':'Upcoming'});
+    }else if(bill){
+        Object.assign(personal,{nextInstallment:null,status:'Paid',payable:'0.00'});
     }else{
         personal.status='Matured';
         personal.settlement=settlement(r.personal,r.principal+bills.filter(a=>!a.paidBy).reduce((s,a)=>s+cents(a.amount),0n));

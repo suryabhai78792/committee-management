@@ -7,6 +7,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {verifyCalculation} from './calculationReview.mjs';
+import {checkDisplay} from './displayLock.mjs';
 
 const cards={
     Admin:['Daily Collection','Committee Details','Committee Loan Details','Committee Balance'],
@@ -49,14 +50,14 @@ export async function review(ctx){
         if(admin)await page.evaluate('document.querySelector(".daily button").click()');
         await page.wait('document.querySelectorAll(".category .card-content").length==='+cards[role].length,'all expanded');
         await page.evaluate('document.fonts.ready.then(()=>true)');
-        await verifyCalculation(page,role+'-owner',[admin?'today':'arrears','received','capital','minusLoan'],'both');
+        await verifyCalculation(page,role+'-owner',[admin?'today':'arrears','deductions'],'both');
         for(const [index,title] of cards[role].entries()){
             const el='document.querySelectorAll(".category")['+index+']';
             await page.evaluate(el+'.scrollIntoView({behavior:"instant",block:"center"})');
             await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
             const box=await page.evaluate(`(()=>{
                 const c=${el},r=c.getBoundingClientRect();
-                return {title:c.querySelector(".heading [lang=en]").textContent,x:r.left,y:r.top+scrollY,
+                return {title:c.querySelector(".heading b").textContent,x:r.left,y:r.top+scrollY,
                     width:r.width,height:r.height,viewport:innerWidth,top:r.top,bottom:r.bottom,
                     fits:c.scrollWidth<=c.clientWidth};
             })()`);
@@ -69,6 +70,52 @@ export async function review(ctx){
             const name=number+'-'+label.replaceAll(' ','-')+'-Expanded.png';
             writeFileSync(resolve(output,name),Buffer.from(data,'base64'));
             console.log('PASS',name,box.width,box.height);
+        }
+        for(const mode of ['both','en']){
+            if(mode==='en'){
+                await page.evaluate('document.querySelector("[aria-label=Profile]").click()');
+                await page.wait('document.querySelector(".drawer select[aria-label=Language]")','profile language');
+                await page.evaluate(`(()=>{const select=document.querySelector('.drawer select[aria-label=Language]');
+                    select.value='en';select.dispatchEvent(new Event('change',{bubbles:true}));
+                    document.querySelector('.drawer button').click()})()`);
+            }
+            for(const width of [320,360,390,768,1280]){
+                await page.cmd('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<700});
+                await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+                const view=await page.evaluate(`(()=>{
+                    const cards=[...document.querySelectorAll('.category')];
+                    return {titles:cards.map(c=>c.querySelector('.heading b').innerText),
+                        mixed:cards.flatMap(c=>[...c.querySelectorAll('.card-content .dual')])
+                          .filter(el=>el.innerText && /[a-z]/i.test(el.innerText) && !el.closest('summary,h1,h2,h3,h4,h5,h6,.arrears-title,button,nav')).map(el=>el.innerText),
+                        hindi:cards.some(c=>/[ऀ-ॿ]/.test(c.innerText)),
+                        fits:cards.every(c=>c.scrollWidth<=c.clientWidth+1),
+                        details:document.querySelectorAll('a[href$="?report=finance"] .metric').length,
+                        clock:document.querySelector('.local-clock b').innerText}
+                })()`);
+                assert.deepEqual(view.titles,cards[role]);
+                assert.equal(view.hindi,mode==='both');
+                if(mode==='both')assert.deepEqual(view.mixed,[]);
+                assert.ok(view.fits && view.details===4);
+                assert.match(view.clock,/^\d\d:\d\d:\d\d (AM|PM)$/);
+                await checkDisplay(page,role+'-'+width+'-'+mode,mode);
+                await verifyCalculation(page,role+'-'+width+'-'+mode,[admin?'today':'arrears','deductions'],mode,width===390);
+            }
+            console.log('PASS',role,mode,'all cards, five widths and print');
+        }
+        if(admin){
+            await page.evaluate('scrollTo(0,500)');
+            await page.wait('document.querySelector(".dash-panel").getBoundingClientRect().bottom<=document.querySelector(".topbar").getBoundingClientRect().bottom','panel scrolls away');
+            await page.evaluate('scrollTo(0,0)');
+            const other=await device(a,true);
+            const second=await Committee.create({name:'Independent',admin:ctx.admin._id});
+            await page.evaluate('window.dispatchEvent(new Event("committee:list"))');
+            await page.wait('document.querySelector(".welcome select")','switcher');
+            await page.evaluate(`(()=>{const el=document.querySelector('.welcome select');el.value='${second.id}';el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+            await page.wait('document.querySelector(".welcome select")?.value==="'+second.id+'" && document.querySelector(".category")','authorized switch');
+            assert.ok(await other.evaluate('document.querySelector(".welcome").innerText.includes("fixture")'));
+            await api({...ctx.b,scope:second.id},'committee',undefined,403);
+            console.log('PASS independent contexts and member isolation');
+            await other.close();
         }
         await page.close();
     }

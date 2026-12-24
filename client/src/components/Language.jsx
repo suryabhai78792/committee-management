@@ -31,14 +31,17 @@ export function LanguageProvider({children}){
 // A report card can be a link without turning its financial rows into navigation names.
 const englishNames=[
     'h1,h2,h3,h4,h5,h6,[role=heading],.page-title small,.arrears-title',
-    'caption,legend,thead th,summary,button,[role=button]',
+    'caption,legend,thead th,summary,button,[role=button],label.field,form label',
     'nav,[role=navigation],a:not([data-report-content])'
 ].join(',');
 export function Label({en,hi=Object.hasOwn(terms,en)?terms[en]:undefined}){
     const mode=useDisplay();
     const [name,setName]=useState(false);
-    const classify=useCallback(node=>{if(node)setName(Boolean(node.closest(englishNames)))},[]);
-    const display=name || /^Loading(?:\s|…|\.)/.test(en) || !hi?'en':mode;
+    const classify=useCallback(node=>{
+        if(node)setName(node.closest(englishNames)?'en':node.closest('form')?'instruction':false);
+    },[]);
+    const display=name==='en' || /^Loading(?:\s|…|\.)/.test(en) || !hi?'en':
+        name==='instruction' && mode==='both'?'hi':mode;
     return <span ref={classify} className="dual" lang={display==='both'?undefined:display}>
         {display==='both'?<><span lang="hi">{hi}</span><small lang="en">{en}</small></>:display==='hi'?hi:en}
     </span>;

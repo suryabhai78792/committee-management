@@ -192,6 +192,7 @@ test('unknown opening blocks lifecycle, legacy opening and liability remain repo
     const f=fixture();
     f.committee={openingCash:30,liabilities:10,monthlyInterestRate:2};
     assert.equal(report(f).committee.balance,'400.03');
+    assert.equal(report(f).committee.deductions,undefined);
     assert.throws(()=>lifecycle({...committee,openingCash:1},paidAt),/reconciliation/);
     assert.throws(()=>lifecycle({...committee,liabilities:1},paidAt),/reconciliation/);
 });

@@ -4,6 +4,7 @@ import {Committee,Deposit,Expense,Settlement,Transaction,User} from '../models/i
 import {day} from '../controllers/accounting.js';
 import {browser} from './m29Devices.mjs';
 import {ProfitEntry} from '../models/financialCorrection.js';
+import {verifyMemberDisplay} from './memberDisplay.mjs';
 
 // Only called by CFD13 in the disposable replica runner.
 export async function verifyProfit(ctx,{extra,v1,v2,p,fixtureLoan,go}){
@@ -53,8 +54,8 @@ export async function verifyProfit(ctx,{extra,v1,v2,p,fixtureLoan,go}){
     assert.equal(history.length,11);
     const projection=await ProfitEntry.findOne({committee,provisional:true}).lean();
     assert.deepEqual([member,inactive,borrower].map(m=>projection.basis.find(s=>s.id===m.id).weight),['1200000','300000','1200000']);
-    const share=(r,paid,w,prior,expense=0)=>assert.deepEqual([r.interestShare,r.fineShare,r.personal],
-        [amount(22*w),amount(fine*(prior+w/27)),amount(paid+22*w+fine*(prior+w/27)-expense)]);
+    const share=(r,paid,w,prior,expense=0)=>assert.deepEqual([r.interestShare,r.fineShare,r.totalAmount,r.expenseShare,r.personal],
+        [amount(22*w),amount(fine*(prior+w/27)),amount(paid+22*w+fine*(prior+w/27)),amount(expense),amount(paid+22*w+fine*(prior+w/27)-expense)]);
     share((await api(b,'summary')).dashboard.member,4000,12,0.4);
     share((await api(v2,'summary')).dashboard.member,4000,12,0.3);
     share((await overview(inactive)).personal,3000,3,0.3);
@@ -65,13 +66,20 @@ export async function verifyProfit(ctx,{extra,v1,v2,p,fixtureLoan,go}){
     assert.deepEqual([report.committee.paid,report.committee.balance,collected.interest,collected.fine,
         report.committee.fine,posted.receipt.fine],['11000.00',amount(6194+2*fine),'594.00',amount(2*fine),amount(2*fine),amount(fine)]);
     console.log('PASS inactive before collection, replay, summaries, monthly collection and zero weight, fine',fine);
+    await api(a,'committee/expenses',{operationId:randomUUID(),category:'Test',purpose:'Roster',amount:'5.00',date},201);
+    const activeData=(await api(b,'summary')).dashboard.member;
+    const inactiveData=(await overview(inactive)).personal;
+    share(activeData,4000,12,0.4,1);
+    share(inactiveData,3000,3,0.3,1);
+    assert.deepEqual([activeData.count,inactiveData.count],[4,3]);
     if(process.argv.includes('--profit-ui'))await browser({...ctx,scenario:async device=>{
         const admin=await device(a),self=await device(b,true);
         const metric=async(page,n)=>{
             await page.wait('[...document.querySelectorAll(".metric b")].some(b=>Number(b.innerText.replace(/[^0-9.]/g,""))==='+amount(n)+')','profit '+n);
         };
-        await metric(self,4264+fine*(0.4+12/27));
-        await metric(await self.another(),4264+fine*(0.4+12/27));
+        await metric(self,4263+fine*(0.4+12/27));
+        await metric(await self.another(),4263+fine*(0.4+12/27));
+        await verifyMemberDisplay(self,'active',activeData);
         await go(self,'/history');
         await self.wait('document.querySelector(".profit-history")?.textContent.includes("Provisional")','personal history');
         await go(admin,'/members');
@@ -80,12 +88,12 @@ export async function verifyProfit(ctx,{extra,v1,v2,p,fixtureLoan,go}){
         await admin.wait('document.querySelector(".context-menu")','member menu');
         await admin.evaluate('document.querySelector(".context-menu button:last-child").click()');
         await admin.wait('document.querySelector(".loan-actions .category")','inactive details');
-        await metric(admin,3066+fine*(0.3+3/27));
+        await metric(admin,3065+fine*(0.3+3/27));
         await metric(admin,66);
         if(fine)await metric(admin,fine*(0.3+3/27));
+        await verifyMemberDisplay(admin,'inactive',inactiveData);
         console.log('PASS Chrome Member dashboard and Admin inactive details');
     }});
-    await api(a,'committee/expenses',{operationId:randomUUID(),category:'Test',purpose:'Roster',amount:'5.00',date},201);
     const expense=await Expense.findOne({committee}).lean();
     const audit=await Transaction.find({committee}).sort({_id:1}).lean();
     assert.equal(expense.shares.length,5);
