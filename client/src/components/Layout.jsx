@@ -1,5 +1,5 @@
 import {useSocket} from '../context/SocketContext';
-import {Label,LanguageSetting,LanguageScope,useLanguage} from './Language';
+import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
 import {Avatar} from './MessageInfo';
@@ -56,7 +56,7 @@ export default function Layout() {
  const admin=user?.role==='Admin';
  const links=[['Home','/',Home,'होम'],...(admin?[['Deposit','/deposit',Wallet,'जमा'],['Member','/members',Users,'सदस्य']]:[]),['History','/history',History,'इतिहास']];
  const actions=[['History',History,'/history','इतिहास'],['Download',Download,'/download','डाउनलोड'],
-  ...(admin?[['Settings',Settings,'/settings','सेटिंग'],['Activity',Clock,'/activity','गतिविधि']]:[]),
+  ['Settings',Settings,'/settings','सेटिंग'],...(admin?[['Activity',Clock,'/activity','गतिविधि']]:[]),
   ['Messages',MessageCircle,'/messages','संदेश']];
  useEffect(()=>{
    if(!drawer)return;
@@ -99,18 +99,18 @@ export default function Layout() {
      </NavLink>)}
    </nav>
    {drawer&&<LanguageScope kind="en"><div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
-     <aside className="drawer" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
-       <div className="drawer-top identity"><Avatar name={user.name}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
+     <aside className="drawer universal-profile" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
+       <div className="drawer-top identity">{user.photo?<img src={user.photo} alt="Profile" className="avatar"/>:<Avatar name={user.name}/>}<button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
          <b>{user.name}</b>{user.email && <small>{user.email}</small>}
-         {user.address && <small>{user.address}</small>}
-         {selection.list.length>1?selection.picker:<span>{selection.list.find(c=>c._id===selection.id)?.name}</span>}
+
+         <div className="profile-committee">{selection.list?.length>1?selection.picker:<span>{selection.list?.find(c=>c._id===selection.id)?.name}</span>}</div>
          <small>{user.role}</small>
        </div>
        <NameRequest admin={admin}/>
        {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
          <Icon size={19}/><Label hi={hi} en={label}/>
        </button>)}
-       <LanguageSetting/>
+
        <button className="logout" onClick={signout}><LogOut size={18}/><Label hi="लॉग आउट" en="Logout"/></button>
      </aside>
    </div></LanguageScope>}

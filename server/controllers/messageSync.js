@@ -131,9 +131,9 @@ export function createMessageSync({ Message, MessageReceipt, getMessagingCommitt
         const cid = committee?._id;
         const uid = req.user._id;
         if (!cid || !req.user.active || !req.session?.sessionId || req.session.revokedAt ||
-            !(req.session.expiresAt > new Date()) || String(req.session.user) !== String(uid) ||
+            !(req.session.expiresAt > new Date()) || String(req.session.user) !== String(req.accountId??uid) ||
             req.body?.committeeId !== String(cid) || req.auth?.sid !== req.session.sessionId ||
-            req.auth?.role !== req.user.role || String(req.auth?.id) !== String(uid)) {
+            req.auth?.role !== req.user.role || String(req.auth?.id) !== String(req.accountId??uid)) {
             return res.status(403).json({ message: 'Committee access unavailable' });
         }
         if (req.body.anchor === true) {

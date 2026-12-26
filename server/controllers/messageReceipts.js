@@ -33,8 +33,8 @@ export function createReceiptHandlers({ Message, MessageReceipt, User, getMessag
     async function scope(req) {
         const { user, session, auth } = req;
         if (!user?.active || !session || session.revokedAt || !(session.expiresAt > new Date()) ||
-            !same(session.user, user._id) || auth?.sid !== session.sessionId ||
-            !same(auth?.id, user._id) || auth?.role !== user.role ||
+            !same(session.user, req.accountId??user._id) || auth?.sid !== session.sessionId ||
+            !same(auth?.id, req.accountId??user._id) || auth?.role !== user.role ||
             !id(req.body?.committeeId)) return null;
         const committee = await getMessagingCommittee(user);
         if (!committee || !same(committee._id, req.body.committeeId)) return null;
@@ -53,7 +53,7 @@ export function createReceiptHandlers({ Message, MessageReceipt, User, getMessag
             if (!socket?.data.ready || socket.data.userId !== userId ||
                 socket.data.committeeId !== committeeId) return;
             try {
-                const { user, session } = await verifySessionToken(socket.handshake.auth?.token);
+                const { user, session } = await verifySessionToken(socket.handshake.auth?.token,committeeId);
                 if (!same(user._id, userId) || session.sessionId !== socket.data.sessionId ||
                     user.role !== socket.data.role) return;
                 const committee = await getMessagingCommittee(user, committeeId);

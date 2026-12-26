@@ -1,3 +1,4 @@
+import {collectionStart} from '../utils/paymentWindow';
 import {useAuth} from '../context/AuthContext';
 import {useCommittee} from '../context/CommitteeContext';
 import {useState} from 'react';
@@ -51,6 +52,7 @@ function AddRecord({member,done}){
     if(query.isError)return <p role="alert"><Label en={query.error.response?.data?.message||'Could not verify bill'}/></p>;
     if(!query.data)return <p><Label en="Loading…"/></p>;
     const {bill,info}=query.data;
+    if(query.data.upcoming)return <p>Collection starts in {query.data.personal.nextMonth}.</p>;
     if(!bill || info.paid)return <p><Label en={info.paid?'Already collected for this month':'Committee matured'}/></p>;
     const actual=paise(value),minimum=paise(bill.minimum),principal=paise(bill.principal);
     const valid=actual!=null && actual>=minimum && actual<=minimum+principal;
@@ -76,8 +78,8 @@ function AddRecord({member,done}){
             {value && !valid && <p role="alert"><Label hi="इस सीमा में राशि भरें" en="Enter"/> {amount(bill.minimum)} – {asMoney(minimum+principal)}</p>}
             <div className="metric"><Label hi="मूलधन वापसी" en="Principal repayment"/><b>{asMoney(extra)}</b></div>
             <div className="metric"><Label hi="शेष ऋण" en="Remaining loan"/><b>{asMoney(principal-extra)}</b></div>
-            {bill.day<bill.dueDay-4 && <p><Label en="Collection starts on day"/> {bill.dueDay-4}.</p>}
-            <button className="primary" disabled={!valid || busy || bill.day<bill.dueDay-4 || query.isFetching}><Label en="Save record"/></button>
+            {bill.day<collectionStart(bill.dueDay) && <p><Label en="Collection starts on day"/> {collectionStart(bill.dueDay)}.</p>}
+            <button className="primary" disabled={!valid || busy || bill.day<collectionStart(bill.dueDay) || query.isFetching}><Label en="Save record"/></button>
             {message && <p role="status"><Label en={message}/></p>}{error && <p role="alert"><Label en={error}/></p>}
         </form>
     </PaymentDetails>;
@@ -146,7 +148,9 @@ export default function Deposit(){
                 <Link to="/history?expenses=1"><Label en="Expense History"/></Link>
             </form>
         </section>}
-        {!expense && notice && <p role="status">{notice}</p>}
+        {!expense && notice && <p role="status" data-expense-result="">
+            {notice==='Expense posted'?<Label hi="खर्च दर्ज हो गया" en="Expense posted"/>:notice}
+        </p>}
         {!show&&<Register period={period} change={change}/>}
         <Link to="/history"><Label en="Receipt history"/></Link>
     </div>;

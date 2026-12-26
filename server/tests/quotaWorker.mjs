@@ -25,11 +25,19 @@ const post=(path,data,headers={})=>fetch('http://127.0.0.1:'+server.address().po
 try{
     const login=await post('auth/login',{username:'admin',role:'Admin',password});
     assert.equal(login.status,200);
-    const {token}=await login.json();
+    const initial=await login.json();
+    assert.equal(initial.enroll,true);
+    const pin=await post('auth/pin',{
+        password,pin:'493681',confirm:'493681'
+    },{authorization:'Bearer '+initial.token});
+    assert.equal(pin.status,200);
+    const {token,user}=await pin.json();
+    const {testingQuota}=await import('./testingQuota.js');
+    app.locals.committeeLimitProvider=testingQuota({enabled:true,admins:[user.id],connection:mongoose.connection,replica:rs});
     const start=once(process,'message');
     process.send('ready');
     await start;
-    const replies=await Promise.all([1,2,3].map(i=>post('committees',{name:'Worker '+i,duration:1},{authorization:'Bearer '+token})));
+    const replies=await Promise.all([1,2,3].map(i=>post('committees',{name:'Worker '+i,duration:1,startDate:'2099-02-25'},{authorization:'Bearer '+token})));
     process.send(replies.map(r=>r.status));
 }finally{
     server.close();

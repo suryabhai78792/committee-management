@@ -9,6 +9,7 @@ export function enforceCreation(adapter,scope,input){
         const used=await adapter.count(scope,session);
         const quota=capacity(used,maximum);
         if(!quota.remaining)return {quota};
+        if(await adapter.occupied?.(scope,input,session))return {quota,occupied:true};
         const created=await adapter.insert(scope,input,session);
         return {created,quota:capacity(used+1,maximum)};
     });

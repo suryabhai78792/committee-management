@@ -1,7 +1,8 @@
 
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import jwt from 'jsonwebtoken';
+import {deviceAuth} from '../universal-auth/device.js';
+import {policy} from '../universal-auth/core.js';
 import { randomUUID } from 'node:crypto';
 import { User, Session } from '../models/index.js';
 import {
@@ -11,7 +12,9 @@ import {
 const publicUser = u => ({
   id: u._id,
   name: u.name,
+  photo:u.photo,
   email: u.email,
+  verified:!!u.emailVerifiedAt,
   username: u.username,
   role: u.role,
   mobile: u.mobile,
@@ -19,6 +22,13 @@ const publicUser = u => ({
 });
 
 
+export const device=deviceAuth({Session,publicUser,key:()=>process.env.JWT_SECRET,
+  disconnect:(req,id)=>req.app.get('io')?.in('session:'+id).disconnectSockets(true),
+  async account(id,password){
+    const u=await User.findById(id,password?'+password +sharedLogin +accountRef':'+sharedLogin +accountRef');
+    if(!u||u.accountRef||(!u.active&&!(u.sharedLogin&&await User.exists({accountRef:id,active:true,role:'Member'}))))return null;
+    return u;
+  }});
 // LOGIN
 export async function login(req, res) {
   const {
@@ -46,13 +56,15 @@ export async function login(req, res) {
   const user = await User.findOne({
     $or: [
       { username: loginName },
+      ...(mongoose.isObjectIdOrHexString(loginName)?[{_id:loginName}]:[]),
       { email: loginName }
     ]
-  }).select('+password');
+  }).select('+password +sharedLogin +accountRef');
 
   if (
     !user ||
-    !user.active ||
+    user.accountRef ||
+    (!user.active && !(user.sharedLogin && await User.exists({accountRef:user._id,active:true,role:'Member'}))) ||
     user.role !== role ||
     !(await bcrypt.compare(password, user.password))
   ) {
@@ -68,24 +80,10 @@ export async function login(req, res) {
       ? deviceId.trim().slice(0, 128)
       : randomUUID();
 
-  const token = jwt.sign(
-    {
-      id: String(user._id),
-      role: user.role,
-      sid: sessionId
-    },
-    process.env.JWT_SECRET,
-    {
-      algorithm: 'HS256',
-      expiresIn: process.env.JWT_EXPIRES_IN || '7d'
-    }
-  );
-
-  const decoded = jwt.decode(token);
-
-  const expiresAt = new Date(decoded.exp * 1000);
+  const expiresAt = new Date(Date.now()+policy.idle);
 
   const sessionData = {
+    absoluteUntil:new Date(Date.now()+policy.absolute),rotation:0,generation:0,enroll:true,
     user: user._id,
     sessionId,
     deviceId: currentDeviceId,
@@ -105,12 +103,12 @@ export async function login(req, res) {
     revokedAt: null
   };
 
-  if (role === 'Member') {
+  {
     // Serialize session creation with password changes on the same User document.
     // On transaction retry the password checked by bcrypt must still be current.
     const accepted = await mongoose.connection.transaction(async session => {
       const result = await User.updateOne({
-        _id: user._id, role, active: true, password: user.password
+        _id: user._id, role, active: user.active, password: user.password
       }, { $inc: { __v: 1 } }, { session, timestamps: false });
       if (!result.matchedCount) return false;
       await Session.create([sessionData], { session });
@@ -119,17 +117,9 @@ export async function login(req, res) {
     if (!accepted) {
       return res.status(401).json({ message: 'Invalid login details or selected role' });
     }
-  } else {
-    await Session.create(sessionData);
   }
 
-  return res.json({
-    token,
-    user: publicUser(user),
-    sessionId,
-    deviceId: currentDeviceId,
-    expiresAt
-  });
+  return device.issue(res,user,sessionData);
 }
 
 
@@ -145,6 +135,7 @@ export async function me(req, res) {
 
 // LOGOUT CURRENT SESSION
 export async function logout(req, res) {
+  res.clearCookie('ua_refresh',{path:'/api/auth'});
   await Session.updateOne(
     {
       _id: req.session._id,

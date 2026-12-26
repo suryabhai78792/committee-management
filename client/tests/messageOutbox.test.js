@@ -196,6 +196,13 @@ test('OB05 unavailable storage, quota and cleanup failures stay visible', async 
 
 // Exercise the native adapter boundary with request/transaction events, without a browser.
 test('OB01/05 IndexedDB waits for commit, handles abort, scoped lookup and exact deletion', async t => {
+    const {credentials,unseal}=await import('../src/universal-auth/vault.js');
+    credentials({storageKey:btoa('x'.repeat(32))});
+    t.after(()=>credentials(null));
+    async function until(check){
+        for(let i=0;i<100&&!check();i++)await new Promise(r=>setTimeout(r,2));
+        assert.ok(check());
+    }
     const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
     t.after(() => {
         if (original) Object.defineProperty(globalThis, 'indexedDB', original);
@@ -208,10 +215,14 @@ test('OB01/05 IndexedDB waits for commit, handles abort, scoped lookup and exact
         index(name) {
             return { getAll(scope) {
                 calls.push([name, scope]);
-                return { result: saved ? [saved] : [] };
+                const request = { result: saved ? [saved] : [] };
+                queueMicrotask(()=>request.onsuccess());
+                return request;
             } };
         },
         add(record) { saved = structuredClone(record); return {}; },
+        put(record) { saved = structuredClone(record); return {}; },
+        count(){const r={};setImmediate(()=>r.onsuccess());return r},
         get(key) {
             calls.push(key);
             const request = { result: saved };
@@ -225,7 +236,7 @@ test('OB01/05 IndexedDB waits for commit, handles abort, scoped lookup and exact
         transaction(name, mode) {
             tx = { objectStore: () => table, abort() { this.onabort(); } };
             table.transaction = tx;
-            if (mode === 'readonly') queueMicrotask(() => tx.oncomplete());
+            calls.push(mode);
             return tx;
         },
         close() {}
@@ -244,30 +255,41 @@ test('OB01/05 IndexedDB waits for commit, handles abort, scoped lookup and exact
     const posts = [];
     const box = createOutbox({ userId, committeeId, current: () => true, uuid: () => id,
         send: async payload => posts.push(payload) });
+    await until(()=>calls.length>=4);
+    await tick();
+    await new Promise(r=>setTimeout(r,20));
+    tx.oncomplete();
     await box.restored;
     assert.deepEqual(calls, [
         ['pending', ['userId', 'committeeId', 'clientMessageId']],
-        ['scope', ['userId', 'committeeId']], ['scope', [userId, committeeId]]
+        ['scope', ['userId', 'committeeId']],
+        'readwrite', ['scope', [userId, committeeId]]
     ]);
     const aborted = box.submit('hello');
-    await tick();
+    await until(()=>saved);
     tx.abort();
     saved = undefined;
     assert.equal(await aborted, false);
     assert.equal(posts.length, 0);
     const committed = box.submit('hello');
-    await tick();
+    await until(()=>saved);
     assert.equal(posts.length, 0);
     tx.oncomplete();
     assert.equal(await committed, true);
     assert.equal(posts.length, 1);
     const reloaded = createOutbox({ userId, committeeId, current: () => true });
+    const previousTx=tx;
+    await until(()=>tx!==previousTx);
+    await new Promise(r=>setTimeout(r,50));
+    tx.oncomplete();
     await reloaded.restored;
-    assert.deepEqual(reloaded.snapshot().rows, [saved]);
+    assert.equal(saved.vault,1);
+    assert.equal(saved.body,undefined);
+    assert.deepEqual(reloaded.snapshot().rows, [await unseal(saved,JSON.stringify([userId,committeeId,id]))]);
     const removing = reloaded.reconcile([confirmation]);
-    await tick();
+    await until(()=>!saved);
     tx.oncomplete();
     await removing;
     assert.equal(saved, undefined);
-    assert.deepEqual(calls.slice(-2), [[userId, committeeId, id], [userId, committeeId, id]]);
+    assert.deepEqual(calls.filter(v=>Array.isArray(v)&&v.length===3&&v[0]===userId), [[userId, committeeId, id], [userId, committeeId, id]]);
 });

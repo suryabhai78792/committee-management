@@ -1,5 +1,5 @@
-import {Label} from '../components/Language';
-import {useCommittee} from './CommitteeContext';
+import {PendingHome,useCommittee} from './CommitteeContext';
+import {currentToken} from '../universal-auth/vault';
 
 import {
     createContext,
@@ -133,9 +133,7 @@ export function SocketProvider({ children }) {
             return (
                 !disposed &&
                 !sessionRevoked &&
-                localStorage.getItem(
-                    'committee_token'
-                ) === token
+                currentToken() === token
             );
 
         }
@@ -576,7 +574,7 @@ export function SocketProvider({ children }) {
             }}
         >
 
-            {selection && !selection.confirmed ? <main className="card stack"><Label hi="कनेक्ट हो रहा है…" en="Connecting…"/>{selection.picker}</main> : children}
+            {selection && !selection.confirmed ? <PendingHome/> : children}
 
         </SocketContext.Provider>
 

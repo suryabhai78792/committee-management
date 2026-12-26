@@ -1,6 +1,7 @@
 import {Label,useText} from '../components/Language';
 import {usePage} from '../services/queryKeys';
 import MemberFinance from './MemberFinance';
+import MembershipRequests from '../components/MembershipRequests';
 import {useRef} from 'react';
 
 import { useEffect, useState } from 'react';
@@ -15,18 +16,7 @@ import {
 
 import api from '../services/api';
 import { Modal, Field } from '../components/UI';
-import PasswordField from '../components/PasswordField';
-
-const blank = {
-  name: '',
-  mobile: '',
-  email: '',
-  username: '',
-  password: '',
-  confirmPassword: '',
-  monthlyInstallment: 1000,
-  active: true
-};
+const blank={name:'',address:'',email:'',mobile:'',monthlyInstallment:1000};
 
 export default function Members() {
   const text=useText();
@@ -42,7 +32,6 @@ export default function Members() {
   const detail=usePage('/members/'+detailId,{},Boolean(detailId)).data;
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
-  const [resetting, setResetting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
@@ -50,7 +39,6 @@ export default function Members() {
   function closeForm() {
     setForm(blank);
     setEditing(null);
-    setResetting(false);
     setShowForm(false);
     setFormError('');
   }
@@ -61,40 +49,15 @@ export default function Members() {
   async function save(e) {
     e.preventDefault();
     if (saving) return;
-    const { password, confirmPassword, ...profile } = form;
-    const changing = editing && (resetting || password || confirmPassword);
-    if (changing && password !== confirmPassword) {
-      setFormError('Passwords do not match.');
-      return;
-    }
-    if (changing && (!password.trim() || password.length < 8 || new TextEncoder().encode(password).length > 72)) {
-      setFormError('Use at least 8 characters and at most 72 UTF-8 bytes.');
-      return;
-    }
     setSaving(true);
-    setFormError('');
-
-    try {
-
-      if (editing) {
-        const data = resetting ? {} : profile;
-        if (changing) Object.assign(data, { password, confirmPassword });
-        await api.put('/members/' + editing, data);
-      } else {
-        await api.post('/members', { ...profile, password });
-      }
-
-      if (changing) setNotice('Password updated. Previous sessions have been signed out.');
+    try{
+      if(editing)await api.put('/members/'+editing,{monthlyInstallment:form.monthlyInstallment});
+      else await api.post('/members',form);
+      setNotice(editing?'Installment updated.':'If eligible, the new Member will receive an activation link.');
       closeForm();
-
-
-    } catch (e) {
-      setFormError(e.response?.status === 404 ? 'Member not found.' :
-        changing ? 'Could not confirm the password update. Check the connection and member details.' :
-        e.response?.data?.message || 'Save failed');
-    } finally {
-      setSaving(false);
-    }
+      void people.refetch();
+    }catch(e){setFormError(e.response?.data?.message||'Unable to save. Check the email service and capacity.')}
+    finally{setSaving(false)}
   }
 
   // Member Actions
@@ -105,17 +68,9 @@ export default function Members() {
 
     try {
 
-      if (type === 'Edit' || type === 'Reset Password') {
-
+      if(type==='Edit'){
         setEditing(m.id);
-        setResetting(type === 'Reset Password');
-
-        setForm({
-          ...m,
-          password: '',
-          confirmPassword: ''
-        });
-
+        setForm({monthlyInstallment:m.monthlyInstallment});
         setShowForm(true);
       }
 
@@ -167,6 +122,7 @@ export default function Members() {
 
         <button
           className="icon-button"
+          disabled={!people.data?.capacity?.remaining}
           onClick={() => {
             setNotice('');
             setForm(blank);
@@ -174,11 +130,12 @@ export default function Members() {
             setShowForm(true);
           }}
         >
-          <Plus /> <Label en="Add member"/>
+          <Plus /> <Label en="Invite new Member"/>
         </button>
 
       </div>
 
+      <MembershipRequests admin capacity={people.data?.capacity}/>
       {/* Error Message */}
 
       {error && (
@@ -234,7 +191,6 @@ export default function Members() {
 
                 {[
                   'Edit',
-                  'Reset Password',
                   'Delete',
                   'Active / Deactive',
                   'Member Details'
@@ -274,62 +230,21 @@ export default function Members() {
       {showForm && (
 
         <Modal
-          title={resetting ? 'Reset Password' : editing ? 'Edit member' : 'Add new member'}
-          close={() => { if (!saving) closeForm(); }}
-        >
-
+          title={editing?'Edit monthly installment':'Invite new Member'}
+          close={()=>{if(!saving)closeForm()}}>
           <form className="stack" onSubmit={save}>
-
-            {resetting && <p><Label hi="पासवर्ड बदलें" en="Reset the password for"/> <b>{form.name}</b> ({form.username}).
-              <Label hi="इस सदस्य के सभी सक्रिय सत्र बंद हो जाएँगे।" en="All existing sessions for this member will be signed out."/></p>}
-            {!resetting && [
-              ['name', 'Member name'],
-              ['mobile', 'Mobile number'],
-              ['email', 'Email (optional)'],
-              ['username', 'Username'],
-              [
-                'monthlyInstallment',
-                'Monthly installment (₹)'
-              ]
-            ].map(([k, l]) => (
-
-              <Field
-                key={k}
-                label={l}
-                type={k === 'monthlyInstallment' ? 'number' : 'text'}
-                required={['name', 'username'].includes(k)}
-                value={form[k] ?? ''}
-                onChange={e =>
-                  setForm({
-                    ...form,
-                    [k]: e.target.value
-                  })
-                }
-              />
-
-            ))}
-
-            <PasswordField label={resetting ? 'New Password' : editing ? 'New Password (optional)' : 'Password'}
-              required={!editing || resetting || !!form.confirmPassword} minLength={8}
-              value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
-            {editing && (resetting || form.password || form.confirmPassword) && <>
-              <PasswordField label="Confirm Password" required value={form.confirmPassword}
-                onChange={e => setForm({ ...form, confirmPassword: e.target.value })} />
-              <small><Label en="Use at least 8 characters and at most 72 UTF-8 bytes."/>
-                {!resetting && ' Changing the password signs this member out on all devices.'}</small>
-            </>}
-            {formError && <p className="error" role="alert">{formError}</p>}
-            <button className="primary" disabled={saving}>
-              <Label en={saving ? 'Saving…' : resetting ? 'Reset Password' : 'Save member'}/>
-            </button>
-
+            {!editing&&[['name','Full name'],['address','Address'],['email','Email'],['mobile','Mobile number']].map(([k,label])=>
+              <Field key={k} label={label} required type={k==='email'?'email':'text'} value={form[k]||''}
+                onChange={e=>setForm({...form,[k]:e.target.value})}/>)}
+            <label className="field">Monthly installment
+              <input required type="number" min="0" step="0.01" value={form.monthlyInstallment}
+                onChange={e=>setForm({...form,monthlyInstallment:e.target.value})}/>
+            </label>
+            {formError&&<p role="alert">{formError}</p>}
+            <button disabled={saving} className="primary">{editing?'Save installment':'Send activation link'}</button>
           </form>
-
         </Modal>
-
       )}
-
-
     </div>
   );
 }

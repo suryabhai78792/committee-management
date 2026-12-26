@@ -42,7 +42,7 @@ export function setupSocket(io) {
       }
 
 
-      const {committee} = await selectCommittee(user, socket.handshake.auth?.committeeId);
+      const {committee,member} = await selectCommittee(user, socket.handshake.auth?.committeeId);
 
 
       if (!committee) {
@@ -55,7 +55,7 @@ export function setupSocket(io) {
 
 
       socket.data.userId =
-        String(user._id);
+        String(member?._id??user._id);
 
       socket.data.role =
         user.role;
@@ -139,11 +139,13 @@ export function setupSocket(io) {
 
       try {
 
-        await verifySessionToken(
+        const current=await verifySessionToken(
 
-          socket.handshake.auth?.token
+          socket.handshake.auth?.token,committeeId
 
         );
+        if(String(current.user._id)!==userId || current.session.sessionId!==sessionId ||
+          (role==='Member' && String(current.user.committee)!==committeeId))throw Error('Membership changed');
 
         next();
 
@@ -213,7 +215,7 @@ export function setupSocket(io) {
       const verified =
         await verifySessionToken(
 
-          socket.handshake.auth?.token
+          socket.handshake.auth?.token,committeeId
 
         );
 

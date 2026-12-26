@@ -1,9 +1,11 @@
 
 import jwt from 'jsonwebtoken';
+import {usable} from '../universal-auth/core.js';
 import mongoose from 'mongoose';
 import { User, Session } from '../models/index.js';
+import {selectCommittee} from '../utils/helpers.js';
 
-export async function verifySessionToken(token) {
+export async function verifySessionToken(token,committeeId,enrollment=false) {
   if (!token) {
     throw new Error('Please sign in');
   }
@@ -29,13 +31,14 @@ export async function verifySessionToken(token) {
     expiresAt: { $gt: new Date() }
   });
 
-  if (!session) {
+  if (!session || !usable(session,payload) || ((session.enroll||!session.pinSet)&&!enrollment)) {
     throw new Error('Session expired or revoked');
   }
 
-  const user = await User.findById(payload.id);
+  let user = await User.findById(payload.id,'+sharedLogin +accountRef');
 
-  if (!user || !user.active) {
+  if (!user || user.accountRef || (!user.active && !(user.sharedLogin &&
+      await User.exists({accountRef:user._id,role:'Member',active:true})))) {
     throw new Error('Account is unavailable');
   }
 
@@ -43,6 +46,11 @@ export async function verifySessionToken(token) {
     throw new Error('Account permissions changed');
   }
 
+  if(committeeId && user.role==='Member' && user.sharedLogin){
+    const scope=await selectCommittee(user,committeeId);
+    if(!scope.committee)throw Error('Committee unavailable');
+    user=scope.member||user;
+  }
   return {
     user,
     session,
@@ -58,7 +66,7 @@ export async function protect(req, res, next) {
       ? authorization.slice(7).trim()
       : null;
 
-    const auth = await verifySessionToken(token);
+    const auth = await verifySessionToken(token,undefined,['/auth/pin','/auth/logout'].includes(req.path));
 
     req.user = auth.user;
     req.session = auth.session;

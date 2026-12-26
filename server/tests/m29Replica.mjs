@@ -108,18 +108,64 @@ async function run() {
             method, headers: { ...(auth?.scope && {'X-Committee-Id':auth.scope}), 'content-type': 'application/json', ...(auth && { authorization: 'Bearer ' + auth.token }) },
             body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
         });
-        const data = await response.json();
-        assert.equal(response.status, expected, path.split('/')[0] + ' HTTP ' + response.status + ' db=' + data.code);
+        const data = await response.json().catch(()=>({}));
+        const cookie=response.headers.get('set-cookie');
+        if(cookie)Object.defineProperty(data,'fixtureCookie',{value:cookie.split(';')[0]});
+        assert.equal(response.status, expected, path + ' HTTP ' + response.status + ' db=' + data.code);
         return data;
     }
-    const login = user => api(null, 'auth/login', { username: user.username, role: user.role, password });
+    const rawLogin = user => api(null, 'auth/login', { username: user.username, role: user.role, password });
+
+    async function enrollFixture(auth, currentPassword = password) {
+        assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+        assert.equal(auth.enroll, true);
+        await api(auth, 'summary', undefined, 401);
+        return api(auth, 'auth/pin', {
+            pin: '493681',
+            confirm: '493681',
+            password: currentPassword
+        });
+    }
+
+    const login = async user => enrollFixture(await rawLogin(user));
     const [a, b, c, b2] = await Promise.all([admin, member, other, member].map(login));
+    const {testingQuota}=await import('./testingQuota.js');
+    const enableQuota=admins=>app.locals.committeeLimitProvider=testingQuota({
+        enabled:true,admins,connection:mongoose.connection,replica:rs});
+    const {MockEmailProvider}=await import('./mockEmail.js');
+    const mail=app.locals.authMail=new MockEmailProvider();
+    async function provision(auth,fields,status=200){
+        const email=fields.username+'@example.invalid';
+        const {password:chosen,...rest}=fields;
+        await api(auth,'members',{...rest,email,address:'Synthetic address',mobile:rest.mobile||'0000000000'},202);
+        const activation=await api(null,'auth/complete',{purpose:'invite',token:mail.last(email,'invite'),
+            password:chosen,confirm:chosen},status);
+        return {member:{id:activation.id,email}};
+    }
+    if(process.argv.includes('--ua')){
+        stage='UA';
+        enableQuota([admin.id,other.id]);
+        return (await import('./uaReview.mjs')).verify({admin,other,group,member,app,api,a,b,b2,c,mail,password,origin,until,login,rawLogin,enrollFixture,provision});
+    }
+    if(process.argv.includes('--membership')){
+        stage='membership';
+        const fresh=await login(await account('fresh'));
+        enableQuota([admin.id,fresh.user.id]);
+        return (await import('./membershipReview.mjs')).verify({app,api,a,b,c,fresh,origin,until,password,login,rawLogin,enrollFixture,group,member,provision,mail});
+    }
+    if(process.argv[4]==='CFD13' && process.argv.includes('--v21')){
+        stage='UIR13V21';
+        const fresh=await login(await account('fresh'));
+        return (await import('./v21Review.mjs')).verify({app,api,a,b,c,fresh,origin,until,password,login,provision});
+    }
     if(process.argv[4]==='Quota'){
         stage='Quota';
         const {verify}=await import('./quotaReview.mjs');
         const fresh=await login(await account('fresh'));
+        enableQuota([admin.id,other.id,fresh.user.id]);
         return verify({a,b,c,group,api,origin,until,uri,rs,password,fresh});
     }
+    enableQuota([admin.id,other.id]);
     if(process.argv[4]==='CFD13' && process.argv.includes('--atomic')){
         stage='C10.03';
         const {verifyAtomic}=await import('./verifyAtomic.mjs');
@@ -133,7 +179,7 @@ async function run() {
     if (process.argv[4] === '--account-api') {
         stage = 'account API';
         const { testAccounts } = await import('./accountApi.mjs');
-        return testAccounts({ a, b, c, b2, member, group, password, api, io, until, origin });
+        return testAccounts({ a, b, c, b2, member, group, password, api, io, until, origin, enrollFixture });
     }
     const send = (auth, body, clientMessageId = randomUUID(), code = 201) =>
         api(auth, 'messages', { body, clientMessageId }, code);

@@ -56,3 +56,57 @@
 @media (prefers-reduced-motion:reduce) {
     .app-shell *,.chat * {scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}
 }
+
+
+/* UIR13 V2.1 Universal Profile */
+.drawer.universal-profile {
+    position:fixed;
+    inset:0;
+    width:100%;
+    max-width:none;
+    height:100%;
+    max-height:none;
+    border-radius:0;
+    box-sizing:border-box;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:20px;
+}
+.universal-profile .drawer-top.identity {
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    gap:8px;
+    padding:24px 0;
+}
+.universal-profile .identity > button {
+    position:absolute;
+    top:0;
+    right:0;
+}
+.universal-profile .identity > .avatar {
+    width:88px;
+    height:88px;
+    font-size:28px;
+}
+.universal-profile .profile-committee {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    max-width:100%;
+    border:0;
+    background:transparent;
+}
+.universal-profile .profile-committee select {
+    border:0;
+    box-shadow:none;
+    background:transparent;
+    max-width:100%;
+    width:auto;
+    font:inherit;
+}
+.universal-profile .profile-committee select:focus-visible {
+    outline:2px solid #8068ed;
+}

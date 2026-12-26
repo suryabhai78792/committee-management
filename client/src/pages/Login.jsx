@@ -5,6 +5,8 @@ import { WalletCards, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import PasswordField from '../components/PasswordField';
 import { loginError } from '../utils/loginFeedback.js';
+import {Forgot} from '../universal-auth/Security';
+import api from '../services/api';
 
 export default function Login() {
   const text=useText();
@@ -33,7 +35,7 @@ export default function Login() {
 
   return (
     <div className="login-wrap" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <form className="login-card" onSubmit={submit}>
+      <div className="login-card"><form onSubmit={submit}>
         <div className="brand-icon"><WalletCards size={30} /></div>
         <h1><Label en="Committee Management"/></h1>
         <p><Label en="Securely manage your committee finances"/></p>
@@ -44,7 +46,7 @@ export default function Login() {
               onClick={() => { setRole(name); setError(''); }}><Label en={name}/></button>
           ))}
         </div>
-        <label className="field"><span><Label en="Username / Email"/></span>
+        <label className="field"><span>User ID, username or email</span>
           <input required value={username} onChange={e => setUsername(e.target.value)}
             autoComplete="username" placeholder={text('Enter username or email','यूज़रनेम या ईमेल लिखें')} />
         </label>
@@ -55,6 +57,7 @@ export default function Login() {
           {busy ? <Label en="Signing in…"/> : <><LockKeyhole size={17} /> <Label en="Sign In"/></>}
         </button>
       </form>
+      <Forgot post={(url,data)=>api.post(url,data).then(r=>r.data)}/></div>
     </div>
   );
 }

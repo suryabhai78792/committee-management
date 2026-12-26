@@ -1,6 +1,6 @@
 import {Label,useText} from '../components/Language';
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
-import {useAuth} from './AuthContext';
+import {useAuth,MembershipScope} from './AuthContext';
 import {CreateCommittee} from '../pages/More';
 import api from '../services/api';
 
@@ -12,6 +12,10 @@ export function CommitteeProvider({children}) {
     if (!user || !sessionId || loading || authError) return children;
     const hint = ['selection',user.id,user.role,sessionId].join(':');
     return <Selection key={hint} hint={hint}>{children}</Selection>;
+}
+
+export function PendingHome(){
+    return <main className="app-shell" aria-busy="true"><header className="topbar"><h1>Home</h1></header></main>;
 }
 
 function Selection({hint,children}) {
@@ -43,6 +47,8 @@ function Selection({hint,children}) {
         if (!restoring && committed.current) return void choose(committed.current,true);
         ++version.current;
         setActive(null);
+        committed.current=null;
+        delete api.defaults.headers.common['X-Committee-Id'];
         setError('Committee unavailable. Please select again.');
     }
     function confirm(ticket,id) {
@@ -57,6 +63,7 @@ function Selection({hint,children}) {
         controller.current?.abort();
         controller.current = new AbortController();
         const ticket = ++version.current;
+        delete api.defaults.headers.common['X-Committee-Id'];
         setError('');
         setActive(null);
         try {
@@ -105,6 +112,7 @@ function Selection({hint,children}) {
                 committed.current=null;
                 clearTimeout(timer.current);
                 sessionStorage.removeItem(hint);
+                delete api.defaults.headers.common['X-Committee-Id'];
                 ++version.current;
                 setActive(null);
                 setError('Previous committee unavailable.');
@@ -115,8 +123,10 @@ function Selection({hint,children}) {
                 committees.length===1 && committees[0]._id!==previousId) {
                 // Refresh the Member assignment used by the message cache as well as the picker.
                 void restoreSession();
-            } else if (!committed.current && !active && (saved || committees.length===1)) {
+            } else if (!committed.current && (saved || committees.length>0)) {
                 void choose(saved || committees[0]._id);
+            } else if (!committees.length) {
+                setError('');
             }
         } catch {
             if (n === request.current) {
@@ -126,7 +136,6 @@ function Selection({hint,children}) {
         }
     }
     useEffect(()=>{
-        version.current = 0;
         void refresh();
         window.addEventListener('committee:list',refresh);
         return ()=>{
@@ -142,12 +151,15 @@ function Selection({hint,children}) {
         <option value="" disabled>{text('Select committee')}</option>
         {list?.map(c=><option key={c._id} value={c._id}>{c.name}</option>)}
     </select>;
+    if (!active && !error && (!list || list.length)) return <PendingHome/>;
     if (!active) return <main className="card stack">
-        <h2>{list ? 'Select committee' : 'Checking access…'}</h2>
-        {list?.length ? picker : list && (user.role==='Admin' ? <CreateCommittee quota={quota} refresh={refresh}/> : <Label en="No committee available"/>)}
+        <h2>{list?.length ? 'Select committee' : 'Home'}</h2>
+        {list?.length ? picker : list && (user.role==='Admin' ? <CreateCommittee list={list} quota={quota} refresh={refresh}/> : <Label en="No committee available"/>)}
         {error && <p role="alert"><Label en={error}/></p>}
         <button onClick={()=>{void refresh()}}><Label en="Retry"/></button>
         <button onClick={logout}><Label en="Logout"/></button>
     </main>;
-    return <Context.Provider key={active.ticket} value={{...active,list,picker,quota,refresh,lock:()=>lock(active.ticket),confirm:()=>confirm(active.ticket,active.id)}}>{children}</Context.Provider>;
+    return <Context.Provider key={active.ticket} value={{...active,list,picker,quota,refresh,lock:()=>lock(active.ticket),confirm:()=>confirm(active.ticket,active.id)}}>
+        <MembershipScope membershipId={list?.find(c=>c._id===active.id)?.membershipId} committee={active.id}>{children}</MembershipScope>
+    </Context.Provider>;
 }

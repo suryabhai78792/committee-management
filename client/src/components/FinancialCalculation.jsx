@@ -28,7 +28,7 @@ export function OutstandingInterest({rows,total}){
 }
 export function FinancialCalculation({bill:b,embedded=false}){
     return <section className={embedded?'calculation embedded-calculation':'card calculation'}>
-        <h3><Label hi="देय राशि का विवरण" en="Payable Amount Details"/></h3>
+        {!embedded && <h3><Label hi="देय राशि का विवरण" en="Payable Amount Details"/></h3>}
         <Row hi="मासिक किस्त" en="Current installment" main={b.installment}/>
         {embedded
             ? <Row kind="loan-interest" hi={`लोन का ब्याज (${amount(b.basis)} × ${b.rate}%)`}

@@ -19,25 +19,25 @@ function CommitteeCards({data:t,expenses=[]}){
     return <>
         <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={amount(t.received)}>
             <Link data-report-content="" to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
-                <Metrics data={t} labels={{paid:'Total Installment',received:'Total Amount'}} fields={['paid','interest','fine','received']}/>
+                <Metrics data={t} labels={{paid:'Total Installment',received:'Total Amount'}} finalAmountKey="received" fields={['paid','interest','fine','received']}/>
             </Link>
         </Card>
         <Card icon={HandCoins} tone="orange" title={<Label hi="कमेटी ऋण विवरण" en="Committee Loan Details"/>} value={amount(t.outstanding)}>
             <Link data-report-content="" to="?report=loans" style={{display:'block',color:'inherit',textDecoration:'none'}}>
-                <Metrics data={t} fields={['issued','returned','outstanding']}/>
+                <Metrics data={t} finalAmountKey="outstanding" fields={['issued','returned','outstanding']}/>
             </Link>
         </Card>
-        <Card icon={Coins} title="Committee Expense Details" value={amount(t.expense)}>
+        <Card icon={Coins} title="Committee Expense Details" value={amount(t.expense)}><Link data-report-content="" aria-label="Committee Expense Report" to="?report=expenses" style={{display:"block",color:"inherit",textDecoration:"none"}}>
             {expenses.map(({date,category,purpose,amount:value},i)=><div className="metric" key={i}>
-                <span>{date} · {category} · {purpose}</span><b>{amount(value)}</b>
+                <span>{category || purpose}</span><b>{amount(value)}</b>
             </div>)}
-            <Metrics data={t} fields={['expense']} labels={{expense:'Total Committee Expense'}}/>
+            <Metrics data={t} finalAmountKey="expense" fields={['expense']} labels={{expense:'Total Committee Expense'}}/></Link>
         </Card>
-        <Card icon={Wallet} tone="" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={amount(t.balance)}>
-            <Metrics data={t} labels={{expense:'Total Committee Expense',outstanding:'Remaining Loan',deductions:'Combined Deduction'}} fields={t.deductions!=null
+        <Card icon={Wallet} tone="committee-balance" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={amount(t.balance)}>
+            <Link data-report-content="" aria-label="Committee Balance Distribution" to="?report=distribution" style={{display:"block",color:"inherit",textDecoration:"none"}}><Metrics data={t} labels={{expense:'Total Committee Expense',outstanding:'Remaining Loan',deductions:'Combined Deduction'}} finalAmountKey="balance" fields={t.deductions!=null
                 ?['received',['outstanding','expense','deductions'],'balance']
                 :['opening',['received','expense','capital'],['issued','returned','minusLoan'],'liabilities','balance']}/>
-            <Link to="?report=distribution">Committee Balance Distribution →</Link>
+            </Link>
         </Card>
     </>;
 }
@@ -55,7 +55,7 @@ function MemberDetails({data:m}){
     return <>
         {rows.map(([key,hi,en])=><div key={key} className={key==='paid'?'metric installment-count':'metric'}>
             <Label hi={hi} en={en}/>
-            <b className={key==='personal'?'personal-total':undefined}>{key==='expenseShare' && Number(m[key])>0?'− ':''}{amount(m[key])}</b>
+            <b className={key==='personal'?'personal-total home-final-amount':undefined}>{key==='expenseShare' && Number(m[key])>0?'− ':''}{amount(m[key])}</b>
         </div>)}
         {m.totalAmount===null && m.personal!=null && <p role="alert"><Label hi="व्यक्तिगत बैलेंस का मिलान आवश्यक है" en="Personal balance needs reconciliation"/></p>}
     </>;
@@ -63,8 +63,9 @@ function MemberDetails({data:m}){
 
 export function PersonalCards({data:m,admin=false}){
     return <>
-        {!admin && <Card icon={Calendar} tone="blue next-installment" showValueWhenOpen title={<Label hi="अगली किस्त" en="Next Installment"/>} value={amount(m.payable)}>
+        {!admin && <Card icon={Calendar} tone="blue next-installment" title={<Label hi="अगली किस्त" en="Next Installment"/>} value={amount(m.payable)}>
             {m.dueAt && <p className="payment-window"><time dateTime={m.dueAt}>{paymentWindow(m.dueAt)}</time></p>}
+            {m.nextInstallment && m.status==='Paid' && <p role="status"><Label en="Current month paid"/></p>}
             {m.nextInstallment
                 ? <FinancialCalculation bill={m.nextInstallment} embedded/>
                 : m.status==='Paid'
@@ -78,22 +79,50 @@ export function PersonalCards({data:m,admin=false}){
             {m.profitHistory?.some(e=>e.status==='Provisional') && <small><Label hi="लाभ का अंतिम मिलान अवधि पूरी होने पर होगा" en="Includes provisional profit until maturity"/></small>}
         </Card>
         <Card icon={Coins} tone="orange" title={<Label hi="सदस्य ऋण विवरण" en="Member Loan Details"/>} value={amount(m.outstanding)}>
-            <Metrics data={m} fields={['issued','returned','outstanding']}
+            <Metrics data={m} finalAmountKey="outstanding" fields={['issued','returned','outstanding']}
                 labels={{issued:'Total Loan',outstanding:'Total Remaining Loan'}}/>
         </Card>
     </>;
+}
+
+function ExpenseReport({data,query}){
+    return <div className="stack">
+        <Link to="/">← Dashboard</Link>
+        <h2>Committee Expense Details</h2>
+        {query.isError || query.isPaused || !data
+            ? <PageState query={query} subject="expenses"/>
+            : <section className="card">
+                <div className="metric">
+                    <b>Expense Name</b><b>Amount</b>
+                </div>
+                {(data.expenses || []).map((expense,i)=>
+                    <div className="metric" key={i}>
+                        <span>{expense.category || expense.purpose}</span>
+                        <b>{amount(expense.amount)}</b>
+                    </div>
+                )}
+                {!data.expenses?.length &&
+                    <p className="muted">No expense records available.</p>}
+                <div className="metric">
+                    <Label hi="कुल खर्च" en="Total Expense"/>
+                    <b style={{fontSize:17,fontWeight:700,color:'#107552'}}>
+                        {amount(data.committee?.expense)}
+                    </b>
+                </div>
+            </section>}
+    </div>;
 }
 
 export default function Home(){
     const {user,sessionId}=useAuth();
     const [params]=useSearchParams();
     const view=params.get('report');
-    const report=['finance','loans','members','transactions','distribution'].includes(view);
-    const summary=usePage('/summary',{},!report);
+    const report=['finance','loans','members','transactions','distribution','expenses'].includes(view);
+    const summary=usePage('/summary',{},!report || view==='expenses');
     const client=useQueryClient();
     const scope=useScope();
     const {id}=useCommittee();
-    const period=summary.data?.dashboard?.period;
+    const period=summary.data?.dashboard?.beforeStart?null:summary.data?.dashboard?.period;
     const [assessmentError,assess]=useState(false);
     useEffect(()=>{
         if(user.role!=='Admin' || !period)return;
@@ -118,6 +147,7 @@ export default function Home(){
         window.addEventListener('online',sync);
         return ()=>{live=false;window.removeEventListener('online',sync)};
     },[id,period,user.role,sessionId]);
+    if(view==='expenses')return <ExpenseReport data={summary.data?.dashboard} query={summary}/>;
     if(view==='distribution')return <Distribution/>;
     if(report)return <Report view={view}/>;
     const data=summary.data?.dashboard;

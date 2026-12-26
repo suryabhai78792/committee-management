@@ -11,6 +11,11 @@ const termsSchema = new Schema({
 },{_id:false});
 
 const userSchema = new Schema({
+  emailVerifiedAt:Date,
+  address:String,
+  photo:String,
+  identityVersion:{type:Number,default:0},
+  requirePin:Boolean,
   name: { type: String, required: true, trim: true },
   email: { type: String, lowercase: true, trim: true, sparse: true, unique: true },
   username: { type: String, required: true, lowercase: true, trim: true, unique: true },
@@ -21,6 +26,8 @@ const userSchema = new Schema({
   monthlyInstallment: { type: Number, min: 0, default: 0 },
   financialTerms: {type:termsSchema,select:false},
   committeeQuotaRevision: {type:Number,select:false},
+  accountRef: {type:Schema.Types.ObjectId,ref:'User',select:false},
+  sharedLogin: {type:Boolean,select:false},
   committee: { type: Schema.Types.ObjectId, ref: 'Committee', index: true }
 }, { timestamps: true });
 
@@ -302,6 +309,15 @@ notificationSchema.index(
 
 
 const sessionSchema = new Schema({
+  generation:{type:Number,default:0},
+  rotation:{type:Number,default:0},
+  absoluteUntil:Date,
+  pinHash:{type:String,select:false},
+  pinSet:Boolean,
+  failures:{type:Number,default:0},
+  activeUntil:Date,
+  locked:Boolean,
+  enroll:Boolean,
   user: {
     type: Schema.Types.ObjectId,
     ref: 'User',

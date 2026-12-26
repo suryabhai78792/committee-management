@@ -96,13 +96,13 @@ export async function accountView(state,r){
     const {c,life,now}=state;
     const bills=await ledger(state,r);
     const info=details(state,r);
-    const bill=life.mature?null:quote(c,r,now,bills);
+    const bill=life.mature||life.upcoming?null:quote(c,r,now,bills);
     const progress=r.issued?Number((r.returned*10000n+r.issued/2n)/r.issued)/100:0;
     const subtotal=memberSubtotal(r);
     const personal={totalAmount:subtotal===null?null:decimal(subtotal),paid:decimal(r.paid),count:r.count,profitHistory:r.profitHistory,interestShare:decimal(r.interestShare),fineShare:decimal(r.fineShare),
         expenseShare:decimal(r.expenseShare),personal:decimal(r.personal),issued:decimal(r.issued),returned:decimal(r.returned),outstanding:decimal(r.principal),
         progress,left:r.issued?Math.round((100-progress)*100)/100:0};
-    let display=bill;
+    let display=life.upcoming?quote(c,r,c.startedAt,bills):bill;
     if(bill && info.paid){
         const p=life.p+1;
         const next=new Date(Date.UTC(Math.floor(p/12),p%12,1));
@@ -135,7 +135,7 @@ export async function accountView(state,r){
         personal.status='Matured';
         personal.settlement=settlement(r.personal,r.principal+bills.filter(a=>!a.paidBy).reduce((s,a)=>s+cents(a.amount),0n));
     }
-    return {info,bill,personal,rate:bill?.rate};
+    return {info,bill,personal,upcoming:life.upcoming,rate:display?.rate};
 }
 
 export async function overview(req,res){

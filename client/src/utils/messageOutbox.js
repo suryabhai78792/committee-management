@@ -33,50 +33,75 @@ function open(factory) {
     });
 }
 
-async function transaction(mode, run) {
+async function transaction(mode, run, allowed=storageGuard()) {
+    if(!allowed())throw Error('Storage authorization changed');
     const db = await open(globalThis.indexedDB);
     try {
         return await new Promise((resolve, reject) => {
+            if(!allowed())throw Error('Storage authorization changed');
             const tx = db.transaction('pending', mode);
             tx.onabort = () => reject(tx.error || new Error('Storage aborted'));
-            const request = run(tx.objectStore('pending'));
-            tx.oncomplete = () => resolve(request.result);
+            const request = run(tx.objectStore('pending'),allowed);
+            tx.oncomplete = () => allowed()
+                ? resolve(request.result)
+                : reject(Error('Storage authorization changed'));
         });
     } finally {
         db.close();
     }
 }
 
+import {seal,unseal,within,storageGuard} from '../universal-auth/vault.js';
+const context=r=>JSON.stringify([r.userId,r.committeeId,r.clientMessageId]);
+async function encode(row){
+    const {userId,committeeId,clientMessageId}=row;
+    return {userId,committeeId,clientMessageId,...await seal(row,context(row))};
+}
+const decode=row=>row?unseal(row,context(row)):undefined;
+
 export const storage = {
-    async change(scope, work) {
+    async change(scope,work,current){
         let result;
-        await transaction('readwrite', table => {
-            const request = table.index('scope').getAll(scope);
-            request.onsuccess = () => {
-                try {
-                    result = work(request.result, row => table.put(row));
-                } catch {
-                    table.transaction.abort();
-                }
-            };
+        await transaction('readwrite',(table,allowed)=>{
+            const request=table.index('scope').getAll(scope);
+            request.onsuccess=()=>within(table,async()=>{
+                const writes=[];
+                result=work(await Promise.all(request.result.map(decode)),row=>writes.push(row));
+                return Promise.all(writes.map(encode));
+            },rows=>rows.forEach(row=>table.put(row)),allowed);
             return request;
-        });
+        },storageGuard(current));
         return result;
     },
-    list: scope => transaction('readonly', table => table.index('scope').getAll(scope)),
-    add: row => transaction('readwrite', table => table.add(row)),
-    remove: row => transaction('readwrite', table => {
-        const key = [row.userId, row.committeeId, row.clientMessageId];
-        const request = table.get(key);
-        request.onsuccess = () => {
-            const saved = request.result;
-            if (saved === undefined) return;
-            if (valid(saved, row.userId, row.committeeId) && saved.body === row.body &&
-                saved.createdAt === row.createdAt) table.delete(key);
-            else table.transaction.abort();
-        };
+    async list(scope,current){
+        let decoded;
+        await transaction('readwrite',(table,allowed)=>{
+            const request=table.index('scope').getAll(scope);
+            request.onsuccess=()=>within(table,async()=>{
+                decoded=await Promise.all(request.result.map(decode));
+                const legacy=request.result.filter(row=>!row.vault);
+                return Promise.all(legacy.map(encode));
+            },rows=>rows.forEach(row=>table.put(row)),allowed);
+            return request;
+        },storageGuard(current));
+        return decoded;
+    },
+    async add(row,current){
+        const allowed=storageGuard(current);
+        if(!allowed())throw Error('Storage authorization changed');
+        const encrypted=await encode(row);
+        return transaction('readwrite',table=>table.add(encrypted),allowed);
+    },
+    remove:(row,current)=>transaction('readwrite',(table,allowed)=>{
+        const key=[row.userId,row.committeeId,row.clientMessageId];
+        const request=table.get(key);
+        request.onsuccess=()=>within(table,async()=>decode(request.result),saved=>{
+            if(saved===undefined)return;
+            if(valid(saved,row.userId,row.committeeId)&&saved.body===row.body&&saved.createdAt===row.createdAt)table.delete(key);
+            else throw Error('Pending message changed');
+        },allowed);
         return request;
-    })
+    },storageGuard(current))
 };
 
 function validRetry(retry) {
@@ -118,7 +143,7 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
 
     const restored = queue(async () => {
         try {
-            const saved = await store.list([userId, committeeId]);
+            const saved = await store.list([userId, committeeId],current);
             const rows = saved.filter(row => valid(row, userId, committeeId))
                 .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
             update({ rows, warning: rows.length !== saved.length
@@ -138,7 +163,7 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
             // A confirmed row whose deletion failed must never re-enter this feed's send queue.
             for (const [id, row] of cleanup) {
                 try {
-                    await store.remove(row);
+                    await store.remove(row,current);
                     cleanup.delete(id);
                 } catch {
                     break;
@@ -151,7 +176,7 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
                 corrupt = rows.length !== saved.length;
                 rows = rows.filter(row => !cleanup.has(row.clientMessageId));
                 return current() && work(rows, put);
-            });
+            },current);
             const stopped = rows.some(row => row.retry?.kind === 'stop');
             update({ rows, ...(corrupt || stopped ? { warning: corrupt
                 ? 'Some pending records are unreadable.'
@@ -168,7 +193,7 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
                 createdAt: new Date().toISOString(), state: 'pending' };
             if (!valid(row, userId, committeeId)) throw new Error('Invalid submission');
             await queue(async () => {
-                await store.add(row);
+                await store.add(row,current);
                 update({ rows: [...snapshot.rows, row] });
             });
             if (!current()) return false;
@@ -208,7 +233,7 @@ export function createOutbox({ userId, committeeId, current, send, store = stora
                 if (!current() || match?.body !== row.body || match.replyTo !== row.replyTo) continue;
                 update({ rows: snapshot.rows.filter(item => item !== row) });
                 try {
-                    await store.remove(row);
+                    await store.remove(row,current);
                 } catch {
                     cleanup.set(row.clientMessageId, row);
                     update({ warning: 'Confirmed message may reappear as pending. Storage cleanup failed.' });

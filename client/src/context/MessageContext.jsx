@@ -1,4 +1,5 @@
 import {useCommittee} from './CommitteeContext';
+import {currentToken} from '../universal-auth/vault';
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
@@ -35,7 +36,7 @@ export function MessageProvider({ children }) {
             }),
             api: { get: api.get, post: guardedPost(api, token), sync: guardedPost(api, token) },
             user: { id: userId, role, committee: assignment },
-            authorized: () => localStorage.getItem('committee_token') === token
+            authorized: () => currentToken() === token
                 && localStorage.getItem('committee_session_id') === sessionId,
             initial: ready ? { userId, role, committeeId } : null,
             publish: feed => setBinding(feed ? { socket, feed } : null)
@@ -46,7 +47,7 @@ export function MessageProvider({ children }) {
     useLayoutEffect(()=>{
         if (!ready || !selection?.confirmed || role !== 'Admin') return;
         let live = true;
-        const authorized = () => live && localStorage.getItem('committee_token')===token &&
+        const authorized = () => live && currentToken()===token &&
             localStorage.getItem('committee_session_id')===sessionId;
         const workers = selection.list.filter(c=>c._id!==committeeId).map(({_id:id})=>{
             let denied = false;

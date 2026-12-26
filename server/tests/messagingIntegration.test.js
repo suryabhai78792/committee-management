@@ -46,14 +46,25 @@ test('M2.9 loopback with synthetic persistence', { timeout: 15000 }, async t => 
     const mock = (obj, key, fn) => t.mock.method(obj, key, fn);
     mock(User, 'findById', key => records.get(key));
     mock(Session, 'findOne', q => revoked.has(q.sessionId) ? null :
-        { sessionId: q.sessionId, expiresAt: new Date(Date.now() + 60000) });
+        {
+            sessionId:q.sessionId,
+            generation:0,
+            rotation:0,
+            pinSet:true,
+            enroll:false,
+            locked:false,
+            revokedAt:null,
+            expiresAt:new Date(Date.now()+60000),
+            activeUntil:new Date(Date.now()+60000),
+            absoluteUntil:new Date(Date.now()+60000)
+        });
     const query = value => ({ select: () => value, then: resolve => resolve(value) });
     let ownsCommittee = true;
     mock(Committee, 'exists', q => ownsCommittee && q._id === group._id && q.admin === admin._id);
     mock(Committee, 'find', q => ({limit: () => q.admin === admin._id ? [group] : []}));
     mock(Committee, 'findOne', q => query(q.admin === admin._id ? group : null));
     mock(Committee, 'findById', key => query({ _id: key }));
-    const sign = (user, sid) => jwt.sign({ id: user._id, role: user.role, sid },
+    const sign = (user, sid) => jwt.sign({ id: user._id, role: user.role, sid, gen:0 },
         process.env.JWT_SECRET, { expiresIn: 60 });
     async function open(user, sid, event = 'socket:ready') {
         const c = connect('http://127.0.0.1:' + http.address().port, {

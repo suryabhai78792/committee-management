@@ -3,25 +3,34 @@ import {Label} from '../components/Language';
 import {usePage,usePayments} from '../services/queryKeys';
 import {LanguageSetting} from '../components/Language';
 import ResourceCapacity from '../components/ResourceCapacity';
+import MembershipRequests from '../components/MembershipRequests';
+import {AccountSecurity} from '../universal-auth/Security';
+import {IdentityRequests} from '../components/IdentityRequests';
 import {useCommittee} from '../context/CommitteeContext';
+import {useAuth} from '../context/AuthContext';
 import{useEffect,useState}from'react';import api from'../services/api';import{Download,Settings,History}from'lucide-react';
 export function DownloadPage(){return <div className="card stack"><h2><Label en="Download records"/></h2><p><Label en="Export the financial records available to your account as a CSV file."/></p><a className="primary link-button" href={`${import.meta.env.VITE_API_URL||'http://localhost:5000/api'}/downloads/records`} onClick={e=>{e.preventDefault();api.get('/downloads/records',{responseType:'blob'}).then(r=>{const u=URL.createObjectURL(r.data),a=document.createElement('a');a.href=u;a.download='committee-records.csv';a.click();URL.revokeObjectURL(u)})}}> <Download size={18}/> <Label en="Download CSV"/></a></div>}
 
-export function CreateCommittee({refresh,quota}) {
+export function CreateCommittee({refresh,quota,list=[]}) {
   const [value,setValue] = useState('');
   const [duration,years]=useState(1);
-  const [dueDay,day]=useState(5);
+  const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+  const [month,setMonth]=useState(today.slice(0,7));
+  const [slot,setSlot]=useState('');
+  const occupied=new Set(list.map(c=>c.dueDay));
+  const startDate=month+'-'+slot;
+  const invalid=!slot || !month || startDate<today || occupied.has(Number(slot));
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   async function create() {
-    if (busy || !value.trim() || !quota?.remaining) return;
+    if (busy || invalid || !value.trim() || !quota?.remaining) return;
     setBusy(true);
     try {
-      await api.post('/committees',{name:value.trim(),duration,dueDay});
+      await api.post('/committees',{name:value.trim(),duration,startDate});
       setValue('');
       setError('');
     } catch (err) {
-      setError(err.response?.data?.code==='COMMITTEE_LIMIT'?'':'Check the committee list before trying again.');
+      setError(err.response?.data?.message||'Check the committee list before trying again.');
     } finally {
       await refresh();
       setBusy(false);
@@ -29,10 +38,23 @@ export function CreateCommittee({refresh,quota}) {
   }
   return <div className="card stack">
     <ResourceCapacity quota={quota} refresh={refresh}/>
-    <label className="field"><Label en="New committee"/><input value={value} onChange={e=>setValue(e.target.value)} /></label>
+    <label className="field"><Label en="Committee Name"/><input value={value} onChange={e=>setValue(e.target.value)} /></label>
     <label className="field"><Label en="Duration (years)"/><select value={duration} onChange={e=>years(Number(e.target.value))}>{[1,2,3].map(n=><option key={n}>{n}</option>)}</select></label>
-    <label className="field"><Label en="Due day (5–28)"/><input type="number" min="5" max="28" value={dueDay} onChange={e=>day(Number(e.target.value))}/></label>
-    <button className="primary" type="button" disabled={busy || !value.trim() || !quota?.remaining} onClick={create}><Label en="Create committee"/></button>
+    <label className="field">Committee Start Date
+      <input type="month" min={today.slice(0,7)} value={month} onChange={e=>setMonth(e.target.value)}/>
+    </label>
+    <label className="field">Recurring day
+      <select value={slot} onChange={e=>setSlot(e.target.value)}>
+        <option value="">Select day</option>
+        {[5,10,15,20,25].map(n=>{
+          const day=String(n).padStart(2,'0');
+          const status=occupied.has(n)?'Occupied':month+'-'+day<today?'Past':'Available';
+          return <option key={n} value={day} disabled={status!=='Available'}>{n} · {status}</option>;
+        })}
+      </select>
+    </label>
+    {slot && invalid && <p role="alert">Choose an available date today or later.</p>}
+    <button className="primary" type="button" disabled={busy || invalid || !value.trim() || !quota?.remaining} onClick={create}><Label en="Create committee"/></button>
     {error && <p role="alert"><Label en={error}/></p>}
   </div>;
 }
@@ -66,7 +88,21 @@ function CommitteeNotice(){
 }
 
 export function SettingsPage(){
-  const {quota,refresh}=useCommittee();
+    const auth=useAuth();
+    if(!['Admin','Member'].includes(auth.user?.role))return null;
+    return <div className="stack">
+        <h2>Settings</h2>
+        <AccountSecurity auth={auth} api={api}/>
+        <IdentityRequests/>
+        {auth.user.role==='Admin'?<AdminSettings/>:<>
+        <MembershipRequests/>
+        <div className="card"><LanguageSetting/></div>
+        </>}
+    </div>;
+}
+
+function AdminSettings(){
+  const {quota,refresh,list}=useCommittee();
   useEffect(()=>{void refresh()},[]);
   const query=usePage('/committee');
   const summary=usePage('/summary');
@@ -84,7 +120,7 @@ export function SettingsPage(){
     }catch(err){set(err.response?.data?.message||'Could not save')}
   }
   return <div className="stack">
-    <CreateCommittee quota={quota} refresh={refresh}/>
+    <CreateCommittee list={list} quota={quota} refresh={refresh}/>
     <div className="card"><LanguageSetting/></div>
     {c && <form key={c.updatedAt} className="card stack" onSubmit={save}>
       <b>{c.name}</b>

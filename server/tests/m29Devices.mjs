@@ -80,10 +80,23 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
             if (first && user) {
                 await cmd('Page.navigate', { url: origin + '/manifest.webmanifest' });
                 await wait('location.origin === ' + JSON.stringify(origin), 'origin');
-                await evaluate('localStorage.setItem("committee_token",' + JSON.stringify(user.token) + ')');
+                assert.ok(user.fixtureCookie,'isolated login cookie required');
+                await cmd('Network.setCookie',{name:'ua_refresh',value:user.fixtureCookie.slice('ua_refresh='.length),
+                    url:origin+'/api/auth',path:'/api/auth',httpOnly:true,sameSite:'Strict'});
             }
             await cmd('Page.navigate', { url: origin + (scenario ? '/' : user ? '/messages' : '/login') });
-            if(process.argv[4]==='Quota'||(process.argv.includes('--installment-lock') && user?.user?.role==='Admin'))await wait('document.querySelector(".resource-capacity")','quota form');
+            if(process.argv.includes('--membership') || process.argv[4]==='Quota'){
+                await wait('document.querySelector("input[name=pin], .resource-capacity, main.page")','authenticated fixture');
+                if(await evaluate('document.body.innerText.includes("App locked")')){
+                    await evaluate('document.querySelector("input[name=pin]").focus()');
+                    await cmd('Input.insertText',{text:'493681'});
+                    await evaluate('document.querySelector(".login-card form").requestSubmit()');
+                    await wait('!document.querySelector(".login-card")','fixture PIN unlocked');
+                }
+                await wait('document.querySelector(".resource-capacity, main.page")','fixture home');
+            }
+            else if(process.argv[4]==='Quota'||(process.argv.includes('--installment-lock') && user?.user?.role==='Admin'))await wait('document.querySelector(".resource-capacity")','quota form');
+            else if(process.argv.includes('--ua') && process.argv.includes('--browser'))await wait('document.querySelector(".login-card input, .welcome, main.page")','UA initial page');
             else await wait(['CFD','CFD13'].includes(process.argv[4]) ? 'document.querySelector(".welcome, main.page .stack .section-head")' : scenario ? 'document.querySelector(\'select[aria-label=Committee]\')' : user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
             const write = async text => {
                 await evaluate('document.querySelector(".chat-compose input").focus()');

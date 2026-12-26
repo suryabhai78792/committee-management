@@ -40,12 +40,24 @@ test('IN02 concurrent retries reconcile a simulated duplicate key without second
     mock(MessageReceipt, 'insertMany', items => { writes += items.length; });
     process.env.JWT_SECRET = randomUUID();
     t.after(() => { delete process.env.JWT_SECRET; });
-    const token = jwt.sign({ id: user._id, role: user.role, sid: 'one' }, process.env.JWT_SECRET);
+    const token = jwt.sign({ id: user._id, role: user.role, sid: 'one', gen: 0 }, process.env.JWT_SECRET, {expiresIn:60});
     mock(User, 'findById', () => ({ ...user, active: true }));
-    mock(Session, 'findOne', () => ({ sessionId: 'one' }));
+    mock(Session, 'findOne', () => ({
+        sessionId:'one',
+        generation:0,
+        rotation:0,
+        pinSet:true,
+        enroll:false,
+        locked:false,
+        revokedAt:null,
+        expiresAt:new Date(Date.now()+60000),
+        activeUntil:new Date(Date.now()+60000),
+        absoluteUntil:new Date(Date.now()+60000)
+    }));
     const socket = {
         connected: true, handshake: { auth: { token } },
         data: { ready: true, committeeId:user.committee, userId: user._id, role: user.role, sessionId: 'one' },
+        disconnect() { this.connected=false; },
         emit(name) { assert.equal(name, 'message:new'); emits++; }
     };
     const io = { of: () => ({

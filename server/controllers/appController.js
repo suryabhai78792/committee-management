@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {memberCapacity} from './memberCapacity.js';
 import {register} from './finance.js';
 import {period as accountingPeriod} from './accounting.js';
 import {cents,decimal} from './money.js';
@@ -8,12 +9,9 @@ import { createMessageSync } from './messageSync.js';
 import { actionHandler, digest, messageId, withQuotes } from './messageActions.js';
 import { createReceiptHandlers } from './messageReceipts.js';
 import { verifySessionToken } from '../middleware/auth.js';
-import { disconnectRevokedSession } from '../socket/sessionDisconnect.js';
-import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
     User,
-    Session,
     Committee,
     Deposit,
     Loan,
@@ -24,7 +22,7 @@ import {
     Notification,
     ActivityLog
 } from '../models/index.js';
-import { selectCommittee, getCommittee, logActivity, num } from '../utils/helpers.js';
+import { selectCommittee, getCommittee } from '../utils/helpers.js';
 
 const safeUser = u => ({ id: u._id, name: u.name, username: u.username, email: u.email, mobile: u.mobile, role: u.role, active: u.active, monthlyInstallment: u.monthlyInstallment });
 const period = req => ({ year: Number(req.query.year || new Date().getFullYear()), month: Number(req.query.month || new Date().getMonth() + 1) });
@@ -43,7 +41,7 @@ export async function updateCommittee(req,res){
   if(rate!=null || daily!=null){
       if(!req.user.selectedCommittee.duration)return res.status(409).json({message:'Legacy policy needs review'});
       try{cents(rate);cents(daily)}catch{return res.status(400).json({message:'Invalid rate or fine'})}
-      update.$push={policies:{from:accountingPeriod(new Date())+1,rate:Number(rate),daily:Number(daily)}};
+      update.$push={policies:{from:Math.max(accountingPeriod(req.user.selectedCommittee.startedAt),accountingPeriod(new Date())+1),rate:Number(rate),daily:Number(daily)}};
   }
   const committee=await Committee.findOneAndUpdate({_id:req.user.selectedCommittee._id,admin:req.user._id},update,{new:true,runValidators:true});
   res.json({committee});
@@ -53,81 +51,41 @@ async function lockMembers(c,session,membership=true){
 }
 export async function listMembers(req, res) {
   const c = await getCommittee(req.user);
-  const members = await User.find({ role: 'Member', committee: c?._id }).sort({ name: 1 });
-  res.json({ members: members.map(safeUser) });
+  const members = await User.find({ role: 'Member', committee: c?._id }).select('+accountRef +sharedLogin').sort({ name: 1 });
+  res.json({members:members.map(m=>({...safeUser(m),canReset:false,
+    ...(m.accountRef?{username:undefined}: {})})),capacity:await memberCapacity(c,req.app.locals.committeeLimitProvider)});
 }
-export async function addMember(req, res) {
-  const c = await getCommittee(req.user);
-  const { name, mobile, email, username, password, monthlyInstallment = 0 } = req.body;
-  if (!name || !username || !password || String(password).length < 8) return res.status(400).json({ message: 'Name, username and a password of at least 8 characters are required' });
-  const exists = await User.findOne({ $or: [{ username: String(username).toLowerCase() }, ...(email ? [{ email: String(email).toLowerCase() }] : [])] });
-  if (exists) return res.status(409).json({ message: 'Username or email already exists' });
-  const hash=await bcrypt.hash(password,12);
-  const user=await mongoose.connection.transaction(async session=>{
-    await lockMembers(c,session);
-    const [created]=await User.create([{name,mobile,email,username,password:hash,role:'Member',monthlyInstallment:num(monthlyInstallment),committee:c._id}],{session});
-    await refreshElectorate(c._id,req.user._id,session);
-    return created;
-  });
-  await logActivity(c, req.user, 'member.created', { member: user._id });
-  res.status(201).json({ member: safeUser(user) });
-}
-export async function updateMember(req, res) {
-  if (req.user.role !== 'Admin') return res.status(403).json({ message: 'Access denied' });
-  const notFound = () => res.status(404).json({ message: 'Member not found' });
-  if (!mongoose.isObjectIdOrHexString(req.params.id)) return notFound();
-  const committee = await getCommittee(req.user);
-  if (!committee) return notFound();
-  const filter = { _id: req.params.id, role: 'Member', committee: committee._id };
-  const body = req.body || {};
-  const changing = Object.hasOwn(body, 'password') || Object.hasOwn(body, 'confirmPassword');
-  const changes = {};
-  for (const key of ['name', 'mobile', 'email', 'username', 'active']) {
-    if (body[key] !== undefined) changes[key] = body[key];
+export async function updateMember(req,res){
+  const c=await getCommittee(req.user),b=req.body||{};
+  if(req.user.role!=='Admin'||!Object.keys(b).length||
+      Object.keys(b).some(k=>!['active','monthlyInstallment'].includes(k)))return res.sendStatus(403);
+  if(!mongoose.isObjectIdOrHexString(req.params.id))return res.sendStatus(404);
+  const changes={};
+  if('active' in b){
+    if(typeof b.active!=='boolean')return res.sendStatus(400);
+    changes.active=b.active;
   }
-  if (body.monthlyInstallment !== undefined) changes.monthlyInstallment = num(body.monthlyInstallment);
-  const update = async session => {
+  if('monthlyInstallment' in b){
+    try{cents(b.monthlyInstallment)}catch{return res.sendStatus(400)}
+    changes.monthlyInstallment=Number(b.monthlyInstallment);
+  }
+  const member=await mongoose.connection.transaction(async session=>{
+    const filter={_id:req.params.id,role:'Member',committee:c._id};
     const current=await User.findOne(filter).session(session);
     if(!current)return null;
-    await lockMembers(committee,session,changes.active!==undefined && current.active!==changes.active);
+    const changed='active' in changes && current.active!==changes.active;
+    await lockMembers(c,session,changed);
     const updated=await User.findOneAndUpdate(filter,{$set:changes},{session,new:true,runValidators:true});
-    if(updated && current.active!==updated.active){
-      await Committee.updateOne({_id:committee._id},{$set:{projectedProfits:true}},{session});
-      await refreshElectorate(committee._id,req.user._id,session);
+    if(changed){
+      await ActivityLog.create([{committee:c._id,actor:req.user._id,
+        action:updated.active?'membership.restored':'membership.revoked',details:{member:updated._id}}],{session});
+      await Committee.updateOne({_id:c._id},{$set:{projectedProfits:true}},{session});
+      await refreshElectorate(c._id,req.user._id,session);
     }
     return updated;
-  };
-  if (!changing) {
-    const member = await mongoose.connection.transaction(update);
-    return member ? res.json({ member: safeUser(member) }) : notFound();
-  }
-
-  const { password, confirmPassword } = body;
-  if (typeof password !== 'string' || password.length < 8 || !password.trim() ||
-      Buffer.byteLength(password, 'utf8') > 72) {
-    return res.status(400).json({ message: 'Use at least 8 characters and at most 72 UTF-8 bytes.' });
-  }
-  if (password !== confirmPassword) {
-    return res.status(400).json({ message: 'Passwords do not match.' });
-  }
-  if (!await User.exists(filter)) return notFound();
-  changes.password = await bcrypt.hash(password, 12);
-  const result = await mongoose.connection.transaction(async session => {
-    if (!await Committee.exists({ _id: committee._id, admin: req.user._id }).session(session)) return null;
-    const member = await update(session);
-    if (!member) return null;
-    const active = { user: member._id, revokedAt: null };
-    const sessions = await Session.find(active).select('sessionId').session(session).lean();
-    await Session.updateMany(active, { $set: { revokedAt: new Date() } }, { session });
-    return { member, sessions };
   });
-  if (!result) return notFound();
-
-  // Never disconnect before commit. Each room belongs to a revoked session only.
-  const io = req.app.get('io');
-  await Promise.all(result.sessions.map(({ sessionId }) =>
-    disconnectRevokedSession(io, sessionId, 'password_reset')));
-  return res.json({ member: safeUser(result.member) });
+  if(member && !member.active)req.app.get('io')?.in('committee:'+c._id+':user:'+member._id).disconnectSockets(true);
+  return member?res.json({member:safeUser(member)}):res.sendStatus(404);
 }
 export async function deleteMember(req, res) {
   const c = await getCommittee(req.user);
@@ -431,7 +389,7 @@ export function changes(req,res,committee) {
 }
 
 // Only after commit. Recheck every connected recipient for new and changed records.
-async function broadcast(io, committee, event, payload) {
+export async function broadcast(io, committee, event, payload) {
         if (io) {
             const room = 'committee:' + committee._id;
             const namespace = io.of('/');
@@ -441,7 +399,7 @@ async function broadcast(io, committee, event, payload) {
                 const socket = namespace.sockets.get(key);
                 if (!socket?.data.ready) return;
                 try {
-                    const { user, session } = await verifySessionToken(socket.handshake.auth?.token);
+                    const { user, session } = await verifySessionToken(socket.handshake.auth?.token,String(committee._id));
                     const current = (await selectCommittee(user, String(committee._id))).committee;
                     if (String(current?._id) !== String(committee._id) ||
                         String(user._id) !== socket.data.userId || user.role !== socket.data.role ||

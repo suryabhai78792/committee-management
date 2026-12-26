@@ -6,7 +6,7 @@ import {browser} from './m29Devices.mjs';
 
 export async function verify(ctx){
     const {api,a,b,c,group,fresh,uri,rs,password,origin}=ctx;
-    const body=n=>({name:'Real '+n,duration:1});
+    const body=n=>({name:'Real '+n,duration:1,startDate:'2099-01-'+String(n<=4?n*5:25).padStart(2,'0')});
     const create=(auth,n,code=201)=>api(auth,'committees',body(n),code);
     async function check(auth,n){
         const {committees,quota}=await api(auth,'committees');
@@ -65,13 +65,23 @@ export async function verify(ctx){
         };
         const form='document.querySelector(".resource-capacity").parentElement';
         const name=async()=>{
+            await page.evaluate(`(()=>{
+                const form=${form},month=form.querySelector('input[type=month]');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(month,'2099-01');
+                month.dispatchEvent(new Event('input',{bubbles:true}));
+            })()`);
+            await page.evaluate(`(()=>{
+                const slot=${form}.querySelectorAll('select')[1];
+                slot.value=[...slot.options].find(o=>o.value&&!o.disabled)?.value||'';
+                slot.dispatchEvent(new Event('change',{bubbles:true}));
+            })()`);
             await page.evaluate(form+'.querySelector("input").focus()');
             await page.cmd('Input.insertText',{text:'Test'});
         };
         await capacity(0);
         await name();
         await page.evaluate(form+'.querySelector("button.primary").click()');
-        await page.wait('document.querySelector(".welcome")','first committee selected');
+        await page.wait('document.querySelector("main.page .section-head")','first committee selected');
         await check(fresh,1);
         const selected=(await api(fresh,'committees')).committees[0]._id;
         await page.evaluate('history.pushState({},"","/settings");dispatchEvent(new PopStateEvent("popstate"))');
@@ -85,6 +95,8 @@ export async function verify(ctx){
         }
         await name();
         assert.ok(await page.evaluate(form+'.querySelector("button.primary").disabled && document.body.innerText.includes("Committee limit reached")'));
+        await page.evaluate('document.querySelector("button[aria-label=Profile]").click()');
+        await page.wait('document.querySelector("select[aria-label=Committee]")','switcher');
         assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").value'),selected);
         await create(fresh,6,409);
         await check(fresh,5);

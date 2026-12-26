@@ -201,7 +201,7 @@ function Shell() {
                 <Route
                     path="/settings"
                     element={
-                        <Guard roles={['Admin']}>
+                        <Guard roles={['Admin','Member']}>
                             <SettingsPage />
                         </Guard>
                     }

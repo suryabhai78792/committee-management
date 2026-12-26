@@ -4,7 +4,7 @@ import {recordProfit} from './profitLedger.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {Loan,Deposit,Transaction,FinancialOperation,ActivityLog,Committee,Approval,Assessment} from '../models/index.js';
 import {cents,decimal} from './money.js';
-import {requireRule,period,policy,quote,split} from './accounting.js';
+import {requireRule,period,policy,collectionStart,quote,split} from './accounting.js';
 import {snapshot,ledger,voting,details,memberOf,settle} from './ledger.js';
 const operationKey=(req,key)=>[req.user.selectedCommittee._id,req.user._id,key].join(':');
 const validKey=k=>typeof k==='string' && /^[\w-]{16,80}$/.test(k);
@@ -24,6 +24,7 @@ async function post(req,type,session){
     const b=req.body,now=new Date(),committee=c._id;
     const state=await snapshot(c,session,now);
     const {life}=state;
+    requireRule(!life.upcoming && (!life.beforeStart || type==='deposit'),'Committee has not started');
     if(type==='assess'){
         requireRule(b.period===life.p,'Stale assessment month');
         for(const r of state.rows.values())await ledger(state,r,true);
@@ -75,7 +76,7 @@ async function post(req,type,session){
     requireRule(type==='deposit' && !info.paid,'Already collected');
     const items=await ledger(state,r,true);
     const bill=quote(c,r,now,items);
-    requireRule(bill.day>=c.dueDay-4,'Collection window has not opened');
+    requireRule(bill.day>=collectionStart(c.dueDay),'Collection window has not opened');
     requireRule(cents(bill.installment)>0n,'Installment not configured');
     requireRule(b.period===life.p && b.minimum===bill.minimum && b.principal===bill.principal &&
         b.day===bill.day,'Amount or payment date changed. Refresh the bill');

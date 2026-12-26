@@ -440,6 +440,7 @@ async function visual(ctx,extra){
             await panelLayout(admin);
         }
         await admin.wait('document.querySelector(".daily button[aria-expanded=false] strong")?.innerText.includes("₹")','daily total');
+        await click(admin,'.committee-balance button');
         await click(admin,'.daily button');
         await admin.wait('document.querySelectorAll(".daily .sub").length===3','daily details');
         for(const width of [...widths,390]){
@@ -456,19 +457,24 @@ async function visual(ctx,extra){
                 assert.ok(quote.arrears.length>0,'Outstanding interest fixture');
                 const unpaid=await device(account,true);
                 for(const lang of ['both','en']){
-                    await unpaid.wait('document.querySelector(".next-installment .embedded-calculation")','next installment');
                     if(lang==='en'){
-                        await click(unpaid,'details.card summary');
+                        await go(unpaid,'/settings');
                         await unpaid.wait('document.querySelector("select[aria-label=Language]")','language');
                         await unpaid.evaluate('(()=>{const el=document.querySelector("select[aria-label=Language]");el.value="en";el.dispatchEvent(new Event("change",{bubbles:true}))})()');
+                        await go(unpaid,'/');
                     }
+                    await unpaid.wait('document.querySelector(".next-installment button[aria-expanded=false]")','collapsed initially');
+                    await click(unpaid,'.next-installment button');
+                    await click(unpaid,'.committee-balance button');
+                    await unpaid.wait('document.querySelector(".next-installment .embedded-calculation")','next installment');
                     await unpaid.wait('!!document.querySelector(".calculation [lang=hi]")==='+(lang==='both'),'calculation language');
                     const details=await unpaid.evaluate(`(()=>{
                         const card=document.querySelector('.next-installment');
                         return [card.querySelector('time').innerText,...Array.from(card.querySelectorAll('.calculation > .bill-row .value'),e=>e.innerText)];
                     })()`);
                     const due=new Date(member.dueAt);
-                    const start=new Date(+due-4*86400000);
+                    const deadline=Number(member.dueAt.slice(8,10));
+                    const start=new Date(+due-([10,15,20,25].includes(deadline)?5:4)*86400000);
                     const format=d=>d.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
                     const windowStart=format(start).slice(2)===format(due).slice(2)?format(start).slice(0,2):format(start);
                     assert.deepEqual(details,[windowStart+'..'+format(due),
@@ -502,8 +508,12 @@ async function visual(ctx,extra){
             console.log('PASS Next Installment embedded calculation visual checks');
             return;
         }
-        for(const [page,n] of [[admin,4],[self,6]]){
+        await click(admin,'.committee-balance button');
+        await click(admin,'.daily button');
+        for(const [page,n] of [[admin,5],[self,7]]){
             assert.equal(await page.evaluate('document.querySelectorAll(".category").length'),n);
+            assert.equal(await page.evaluate('document.querySelectorAll(".category .card-content").length'),0);
+            await page.evaluate('document.querySelectorAll(".category .section-head").forEach(button=>button.click())');
             await capture(page,'dashboard-'+n);
             await click(page,'.category button');
             await page.wait('document.querySelector(".category strong")','closed amount');
@@ -531,7 +541,7 @@ async function visual(ctx,extra){
             f.elements.purpose.value="Synthetic trip";
             f.requestSubmit();
         })()`);
-        await admin.wait('(()=>{const e=document.querySelector(".expense [role=status]");return !!e && e.textContent.includes("Expense posted") && e.textContent.includes("खर्च दर्ज हो गया")})()','expense posted');
+        await admin.wait('(()=>{const e=document.querySelector("[data-expense-result][role=status]");return !document.querySelector(".expense form") && !!e && e.textContent.includes("Expense posted") && e.textContent.includes("खर्च दर्ज हो गया")})()','expense posted');
         for(const page of [admin,self]){
             await go(page,'/history?expenses=1');
             await page.wait('document.body.innerText.includes("Synthetic trip")','expense history');
@@ -541,7 +551,7 @@ async function visual(ctx,extra){
         for(const lang of ['both','en']){
             for(const [page,role] of [[admin,'admin'],[self,'member']]){
                 if(lang==='en'){
-                    await go(page,role==='admin'?'/settings':'/');
+                    await go(page,'/settings');
                     await page.wait('document.querySelector("select[aria-label=Language]")','language');
                     await page.evaluate('(()=>{const el=document.querySelector("select[aria-label=Language]");el.value="en";el.dispatchEvent(new Event("change",{bubbles:true}))})()');
                 }
@@ -586,7 +596,7 @@ async function visual(ctx,extra){
             return s.outlineStyle==='none' && s.boxShadow!=='none' && s.borderColor==='rgb(128, 104, 237)'})()`,'original field focus');
         await admin.cmd('Input.insertText',{text:bill.minimum});
         const watcher=await device(await ctx.login(extra[3]),true);
-        const register=await device(a,true);
+        const register=await device(await ctx.login(ctx.admin),true);
         await go(register,'/deposit');
         await register.wait('document.querySelector(".table-wrap tfoot")','register before payment');
         assert.ok(await register.evaluate('!document.querySelector(".table-wrap tbody").innerText.includes("Synthetic 3")'));
@@ -604,12 +614,21 @@ async function visual(ctx,extra){
         console.log('PASS scoped register refresh without navigation');
         await capture(watcher,'live-history');
         await go(self,'/');
-        await self.wait('document.querySelector(".welcome")','home after history');
+        await self.wait('document.querySelector(".category.green:not(.member-details) button")','home after history');
+        await click(self,'.category.green:not(.member-details) button');
+        await self.wait('document.querySelector(\'a[href$="?report=finance"]\')','financial details');
         await click(self,'a[href$="?report=finance"]');
-        await self.wait('document.querySelectorAll("tbody tr").length===12','annual report');
+        const year=Math.floor(p/12);
+        const {report}=(await api(b,'summary?year='+year+'&month='+(p%12+1))).dashboard;
+        const months=report.activity.flatMap((v,i)=>v.posted?[i+1]:[]);
+        assert.ok(months.length && months.length<12);
+        await self.wait('document.querySelector("tbody a")','annual report');
+        assert.deepEqual(await self.evaluate('[...document.querySelectorAll("tbody a")].map(a=>Number(new URL(a.href).searchParams.get("month")))'),months);
         await click(self,'tbody a');
-        await self.wait('document.querySelectorAll("tbody tr").length===1 && document.querySelectorAll("tbody td").length===14 && document.querySelector("thead tr:last-child th:last-child").textContent.endsWith("Expense Share")','private member detail');
-        await capture(self,'private-report');
+        // V2.0 explicitly permits the entire same-committee financial table.
+        await self.wait('document.querySelectorAll("tbody tr").length===5 && document.querySelectorAll("tbody td").length===70 && document.querySelector("thead tr:last-child th:last-child").textContent.endsWith("Expense Share")','committee member detail');
+        assert.equal(report.members.length,1,'personal query remains private');
+        await capture(self,'shared-report');
         console.log('PASS offline form, reconnect and receipt confirmation');
     }});
 }

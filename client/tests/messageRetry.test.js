@@ -290,6 +290,9 @@ test('RT05 failed confirmation cleanup retries storage without another POST', as
 });
 
 test('RT05 native adapter uses one readwrite transaction and resolves after commit', async t => {
+    const {credentials,unseal}=await import('../src/universal-auth/vault.js');
+    credentials({storageKey:btoa('x'.repeat(32))});
+    t.after(()=>credentials(null));
     const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
     t.after(() => {
         if (original) Object.defineProperty(globalThis, 'indexedDB', original);
@@ -302,6 +305,7 @@ test('RT05 native adapter uses one readwrite transaction and resolves after comm
             calls.push(name);
             return { getAll(key) { calls.push(key); return request; } };
         },
+        count(){const r={};setImmediate(()=>r.onsuccess());return r},
         put(value) { calls.push(value); }
     };
     const tx = { objectStore: () => table };
@@ -322,7 +326,11 @@ test('RT05 native adapter uses one readwrite transaction and resolves after comm
     request.onsuccess();
     await tick();
     assert.equal(committed, false);
-    assert.deepEqual(calls, [['pending', 'readwrite'], 'scope', [userId, committeeId], row]);
+    for(let i=0;i<100&&!calls[3];i++)await new Promise(r=>setTimeout(r,2));
+    const encrypted=calls.pop();
+    assert.equal(encrypted.vault,1);
+    assert.deepEqual(await unseal(encrypted,JSON.stringify([userId,committeeId,row.clientMessageId])),row);
+    assert.deepEqual(calls, [['pending', 'readwrite'], 'scope', [userId, committeeId]]);
     tx.oncomplete();
     assert.equal(await changing, 'ok');
 });

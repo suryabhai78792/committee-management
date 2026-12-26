@@ -100,7 +100,8 @@ html.msg-open, html.msg-open body { overflow:hidden; overscroll-behavior:none; }
   flex:1; min-width:0; height:calc(var(--msg-control) + 2px); border:1px solid #ddd9d1;
   border-radius:24px; background:var(--msg-in); color:var(--msg-ink); font-size:16px; padding:0 17px;
 }
-.msg-screen .chat-compose input:focus { border-color:var(--msg-accent); }
+.msg-screen .chat-compose input:focus,
+.msg-screen .chat-compose input:focus:focus-visible { border-color:#8068ed; box-shadow:0 0 0 3px #8068ed1a; outline:none; }
 .msg-screen .chat-compose button { color:white; background:var(--msg-accent); }
 .msg-screen .msg-info[open] {
   position:fixed; inset:var(--msg-top,0px) 0 auto; margin:0; border:0; padding:0;

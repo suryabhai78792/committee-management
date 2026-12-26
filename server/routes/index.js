@@ -1,7 +1,7 @@
-import { authorized, selectCommittee } from '../utils/helpers.js';
+import { authorized, selectCommittee, memberships } from '../utils/helpers.js';
 import { Committee } from '../models/index.js';
 import { Router } from 'express';
-import { login, me, logout, listSessions, revokeSession } from '../controllers/authController.js';
+import { login, me, logout, listSessions, revokeSession,device } from '../controllers/authController.js';
 import * as c from '../controllers/appController.js';
 import { protect, allow } from '../middleware/auth.js';
 import rateLimit from 'express-rate-limit';
@@ -12,6 +12,10 @@ import {write,status} from '../controllers/financialWrites.js';
 import {overview} from '../controllers/ledger.js';
 import * as bulletin from '../controllers/bulletins.js';
 import {changeCorrection,history as correctionHistory,preview,operationStatus} from '../controllers/corrections.js';
+import {parseStart} from '../controllers/committeeDates.js';
+import {inbox,sent,change} from '../controllers/memberships.js';
+import * as security from '../controllers/accountSecurity.js';
+import {identity} from '../controllers/identity.js';
 import {period} from '../controllers/accounting.js';
 import {createRealCommittee,realCapacity} from '../controllers/committeeQuota.js';
 
@@ -20,35 +24,53 @@ const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHead
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 
 router.post('/auth/login', loginLimit, asyncRoute(login));
+const securityLimit=rateLimit({windowMs:60000,limit:30,standardHeaders:true,legacyHeaders:false});
+router.post('/auth/renew',securityLimit,asyncRoute(device.renew));
+router.post('/auth/pin',securityLimit,protect,asyncRoute(device.pin));
+router.post('/auth/pulse',protect,asyncRoute(device.pulse));
+router.post('/auth/forgot',securityLimit,asyncRoute(security.forgot));
+router.post('/auth/complete',securityLimit,asyncRoute(security.complete));
+router.post('/auth/change-password',securityLimit,protect,asyncRoute(security.passwordChange));
+router.post('/auth/verify-email',securityLimit,protect,asyncRoute(security.verification));
 router.post('/auth/logout', protect, asyncRoute(logout));
 router.get('/auth/me', protect, asyncRoute(me));
 router.get('/auth/sessions', protect, asyncRoute(listSessions));
 router.delete('/auth/sessions/:sessionId', protect, asyncRoute(revokeSession));
 router.get('/committees', protect, asyncRoute(async (req,res) => {
-  const committees = await Committee.find(authorized(req.user)).select('_id name').sort({_id:1});
+  const rows=req.user.role==='Member'?await memberships(req.user):null;
+  const committees = await Committee.find(rows?{_id:{$in:rows.map(m=>m.committee)}}:authorized(req.user))
+    .select('_id name createdAt dueDay').sort({createdAt:-1,_id:-1}).lean();
+  if(rows)for(const c of committees)c.membershipId=rows.find(m=>String(m.committee)===String(c._id))._id;
   res.set('Cache-Control','private, no-store').json({committees,
-    quota:req.user.role==='Admin'?realCapacity(committees.length):undefined});
+    quota:req.user.role==='Admin'?await realCapacity(req.user._id,committees.length,req.app.locals.committeeLimitProvider):undefined});
 }));
 
 router.post('/committees', protect, allow('Admin'), asyncRoute(async (req,res) => {
   const {name} = req.body || {};
-  const {duration,dueDay=5}=req.body||{};
-  if (typeof name !== 'string' || !name.trim() || ![1,2,3].includes(duration) ||
-      !Number.isInteger(dueDay) || dueDay<5 || dueDay>28 ||
-      Object.keys(req.body).some(k=>!['name','duration','dueDay'].includes(k)))
-    return res.status(400).json({message:'Select duration and a due day from 5 to 28'});
-  const startedAt=new Date();
-  const {created,quota,denied}=await createRealCommittee(req.user._id,{name:name.trim(),duration,startedAt,dueDay,
-    openingCash:0,liabilities:0,financeRevision:0,electorateVersion:0,policies:[{from:period(startedAt),rate:2,daily:10}]});
+  const {duration,startDate}=req.body||{};
+  const date=parseStart(startDate);
+  if(typeof name!=='string'||!name.trim()||![1,2,3].includes(duration)||!date||
+      Object.keys(req.body).some(k=>!['name','duration','startDate','dueDay'].includes(k))||
+      ('dueDay' in req.body && req.body.dueDay!==date.dueDay))
+    return res.status(400).json({message:'Enter a name, duration and a valid start date today or later (5, 10, 15, 20 or 25 IST).'});
+  const {startedAt,dueDay}=date;
+  const {created,quota,denied,occupied,unavailable}=await createRealCommittee(req.user._id,{name:name.trim(),duration,startedAt,dueDay,
+    openingCash:0,liabilities:0,financeRevision:0,electorateVersion:0,policies:[{from:period(startedAt),rate:2,daily:10}]},req.app.locals.committeeLimitProvider);
   if(denied)return res.status(403).json({message:'Admin access required'});
+  if(occupied)return res.status(409).json({message:'This recurring day is occupied.'});
+  if(unavailable)return res.status(503).json({message:'Subscription capacity unavailable.'});
   if(!created)return res.status(409).json({code:'COMMITTEE_LIMIT',message:'Committee limit reached',quota});
   res.status(201).json({committee:{_id:created._id,name:created.name},quota});
 }));
 
 async function scoped(req,res,next) {
   try {
-    const {committee,status} = await selectCommittee(req.user,req.get('X-Committee-Id'));
+    const {committee,status,member} = await selectCommittee(req.user,req.get('X-Committee-Id'));
     if (status) return res.status(status).json({message:status===409?'Select a committee':'Committee unavailable'});
+    if(member){
+      req.accountId=req.user._id;
+      req.user=member;
+    }
     req.user.selectedCommittee = committee;
     c.changes(req,res,committee);
     next();
@@ -56,12 +78,21 @@ async function scoped(req,res,next) {
 }
 
 router.get('/committee', protect, scoped, asyncRoute(c.committeeInfo));
+router.get('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identity));
+router.post('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identity));
+router.get('/membership',protect,allow('Member'),asyncRoute(inbox));
+router.get('/membership/sent',protect,scoped,allow('Admin'),asyncRoute(sent));
+for(const action of ['code','accept','reject'])
+  router.post('/membership/'+action,protect,allow('Member'),asyncRoute(change(action)));
+for(const action of ['invite','cancel'])
+  router.post('/membership/'+action,protect,scoped,allow('Admin'),asyncRoute(change(action)));
 router.get('/committee/name-requests',protect,scoped,allow('Admin','Member'),asyncRoute(names));
 router.post('/committee/name-requests',protect,scoped,allow('Admin'),asyncRoute(names));
 router.post('/committee/name-requests/:id/approve',protect,scoped,allow('Member'),asyncRoute(names));
 router.put('/committee', protect, scoped, allow('Admin'), asyncRoute(c.updateCommittee));
 router.get('/members', protect, scoped, allow('Admin'), asyncRoute(c.listMembers));
-router.post('/members', protect, scoped, allow('Admin'), asyncRoute(c.addMember));
+const inviteLimit=rateLimit({windowMs:60000,limit:20,keyGenerator:req=>String(req.user._id),standardHeaders:true,legacyHeaders:false});
+router.post('/members', protect, scoped, allow('Admin'), inviteLimit,asyncRoute(security.invite));
 // Member अपनी Profile देख सकेगा
 router.get('/members/me', protect, scoped, asyncRoute(c.memberDetails));
 router.get('/members/:id', protect, scoped, asyncRoute(c.memberDetails));

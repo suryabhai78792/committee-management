@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import api from './api';
+import {currentToken,seal,unseal,within,storageGuard} from '../universal-auth/vault';
 import {financialOutbox,terminal,accepted,operationName,canResumeOffline} from './financialOutbox';
 
 let database;
@@ -12,22 +13,31 @@ function storage(){
     });
 }
 
-async function change(key,fn){
+async function change(key,fn,current){
+    const allowed=storageGuard(current);
+    if(!allowed())throw Error('Storage authorization changed');
     const db=await storage();
+    if(!allowed())throw Error('Storage authorization changed');
     return new Promise((resolve,reject)=>{
-        const tx=db.transaction('outbox',fn?'readwrite':'readonly',{durability:'strict'});
+        const tx=db.transaction('outbox','readwrite',{durability:'strict'});
         const store=tx.objectStore('outbox'),read=store.get(key);
         let value;
         read.onsuccess=()=>{
-            const item=read.result;
-            // Older unconfirmed records have no reliable session. Only inspect on startup.
-            const row=item&&!item.state?{...item,state:'pending'}:item;
-            if(!fn){value=row;return}
-            value=fn(row);
-            if(value===null)store.delete(key);
-            else if(value)store.put(value,key);
+            within(store,async()=>{
+                const item=await unseal(read.result,key);
+                const row=item&&!item.state?{...item,state:'pending'}:item;
+                value=fn?fn(row):row;
+                if(fn&&value)return seal(value,key);
+                if(read.result&&!read.result.vault&&value!==null)
+                    return seal(item,key);
+            },encoded=>{
+                if(fn&&value===null)store.delete(key);
+                else if(encoded)store.put(encoded,key);
+            },allowed);
         };
-        tx.oncomplete=()=>resolve(value);
+        tx.oncomplete=()=>allowed()
+            ? resolve(value)
+            : reject(Error('Storage authorization changed'));
         tx.onabort=()=>reject(tx.error||Error('Financial storage unavailable'));
     });
 }
@@ -54,10 +64,7 @@ export function useFinancialQueue(scope,confirmed){
         const current=()=>{
             if(!live || session!==localStorage.getItem('committee_session_id') ||
                 committee!==api.defaults.headers.common['X-Committee-Id'])return false;
-            try{
-                const account=JSON.parse(localStorage.getItem('committee_user'));
-                return account?.id===user && account.role===role;
-            }catch{return false}
+            return !!currentToken();
         };
         const config={headers:{'X-Committee-Id':committee},financialSession:session,financialGuard:current};
         function display(row,warning=''){
@@ -72,8 +79,8 @@ export function useFinancialQueue(scope,confirmed){
             display(row);
             if(live)channel?.postMessage('refresh');
         }
-        const read=()=>change(key);
-        const update=fn=>change(key,fn);
+        const read=()=>change(key,undefined,current);
+        const update=fn=>change(key,fn,current);
         const queue=financialOutbox({
             role,current,read,update,notify,online:()=>navigator.onLine,
             lock:fn=>navigator.locks?navigator.locks.request('financial:'+key,fn):fn(),

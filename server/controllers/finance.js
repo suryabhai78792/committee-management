@@ -216,7 +216,13 @@ export function calculate({committee,people,deposits,loans,interest,transactions
         totals.old=annual[0].old;
         totals.outstanding=annual[11].outstanding;
         totals.remaining=null;
-        dashboard.report={annual,totals,rates:annual.map((_,i)=>committee.duration?
+        const activity=annual.map((_,i)=>{
+            const index=year*12+i;
+            const entries=rows.map(a=>a.months.get(index)).filter(Boolean);
+            return {posted:entries.length>0,loan:entries.some(r=>r.issued!==0n||r.returned!==0n||r.ambiguous),
+                beforeStart:!!committee.startedAt && index<period(committee.startedAt)};
+        });
+        dashboard.report={annual,activity,totals,rates:annual.map((_,i)=>committee.duration?
             (year*12+i>=period(committee.startedAt)?policy(committee,year*12+i).rate:null):dashboard.rate)};
         if(month){
             const allowed=user.role==='Admin'||shared?rows:rows.filter(a=>a.id===String(user._id));
@@ -283,13 +289,15 @@ export async function summary(req,res){
                 dashboard.daily=dailyCollection(records,now);
             if(committee.duration){
                 const state=await snapshot(committee,session,now);
-                const applied=policy(committee,state.life.p);
+                const applied=policy(committee,Math.max(state.life.start,state.life.p));
+                dashboard.upcoming=state.life.upcoming;
+                dashboard.beforeStart=state.life.beforeStart;
                 dashboard.rate=applied.rate;
                 dashboard.mature=state.life.mature;
                 dashboard.year=state.life.year;
                 dashboard.period=state.life.p;
                 if(dashboard.committee.balance!==decimal(state.cash))throw new RangeError('Cash mismatch');
-                if(dashboard.report?.members && !state.life.mature && Number(year)*12+Number(month)-1===state.life.p){
+                if(dashboard.report?.members && !state.life.upcoming && !state.life.mature && Number(year)*12+Number(month)-1===state.life.p){
                     const allowed=people.filter(u=>shared || !dashboard.member || String(u._id)===String(req.user._id));
                     let total=0n,known=true;
                     for(const [i,row] of dashboard.report.members.entries()){

@@ -27,7 +27,7 @@ export function lifecycle(c,now){
         if(local(now)<next)break;
         year++;
     }
-    return {p,start,year,mature:year>c.duration,end:start+12*c.duration};
+    return {p,start,year,beforeStart:now<c.startedAt,upcoming:p<start,mature:year>c.duration,end:start+12*c.duration};
 }
 
 export function allocate(pool,weights){
@@ -108,6 +108,7 @@ export function split(quote,actual){
     return {repayment:decimal(repayment),remaining:decimal(remaining)};
 }
 
+export const collectionStart=due=>[5,10,15,20,25].includes(due)?Math.max(1,due-5):due-4;
 export function quote(c,r,now,assessments){
     const p=period(now),v=policy(c,p);
     const late=Math.max(0,day(now)-c.dueDay);
@@ -127,7 +128,7 @@ export function quote(c,r,now,assessments){
 
 export function eligibility(r,life,cash,paidThisMonth){
     const limit=cents(r.user.monthlyInstallment)*BigInt(10*life.year);
-    const reason=life.mature?'Committee matured':!r.user.active?'Inactive member':
+    const reason=life.beforeStart?'Committee has not started':life.mature?'Committee matured':!r.user.active?'Inactive member':
         r.principal?'Outstanding loan':paidThisMonth?'Full repayment this month':
         !limit?'Installment required':cash<=0n?'Insufficient funds':null;
     return {reason,limit:decimal(limit),available:decimal(cash),eligible:reason?'0.00':decimal(limit<cash?limit:cash)};

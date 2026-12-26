@@ -1,5 +1,6 @@
 
 import axios from 'axios';
+import {currentToken} from '../universal-auth/vault';
 
 const api = axios.create({
   baseURL:
@@ -17,9 +18,8 @@ api.interceptors.request.use(
         (config.financialSession && config.financialSession !== localStorage.getItem('committee_session_id'))) {
       throw new Error('Financial session changed');
     }
-    const token = localStorage.getItem(
-      'committee_token'
-    );
+    const token = currentToken();
+    config.headers['X-UA']='1';
 
     if (token) {
       config.headers.Authorization =
@@ -43,8 +43,7 @@ api.interceptors.response.use(
     const requestUrl =
       error.config?.url || '';
 
-    const currentToken =
-      localStorage.getItem('committee_token');
+    const activeToken=currentToken();
 
     const requestToken =
       error.config?.headers?.Authorization;
@@ -52,8 +51,8 @@ api.interceptors.response.use(
     if (
       status === 401 &&
       !requestUrl.endsWith('/auth/login') &&
-      currentToken &&
-      requestToken === `Bearer ${currentToken}`
+      activeToken &&
+      requestToken === `Bearer ${activeToken}`
     ) {
       window.dispatchEvent(
         new CustomEvent('committee:unauthorized', {

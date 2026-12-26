@@ -27,12 +27,12 @@ const labels={
 import {amount} from '../universal-ui/utils/formatAmount';
 export {amount};
 // An array within fields ends with the server subtotal carried to the outer rows.
-export function Metrics({data,fields,labels:custom={}}){
+export function Metrics({data,fields,labels:custom={},finalAmountKey}){
     const item=k=>({key:k,hi:custom[k]==='New Loan'?'नया ऋण':hindi[k],en:custom[k]||labels[k],
         value:data[k==='minusLoan'?'outstanding':k]});
     function ordinary({key,hi,en,value}){
         return <div className="metric" key={key}>
-            <Label hi={hi} en={en}/><b>{key==='count'?value??'—':amount(value)}</b>
+            <Label hi={hi} en={en}/><b className={key===finalAmountKey?"home-final-amount":undefined}>{key==='count'?value??'—':amount(value)}</b>
         </div>;
     }
     return fields.map(field=>{
@@ -52,6 +52,7 @@ const details=['paid','old','returned','issued','outstanding','charge','fine','d
 const titles={returned:'Loan Repayment',issued:'New Loan',date:'Payment Date',status:'Payment Status',paid:'Installment Paid'};
 const link=(report,year,month)=>'?report='+report+'&year='+year+'&month='+month;
 
+import {reportMonths} from '../utils/reportMonths';
 export function Report({view}){
     const [params,set]=useSearchParams();
     const now=new Date(Date.now()+19800000);
@@ -64,9 +65,9 @@ export function Report({view}){
     const selected=report?.annual[month-1];
     const fields=member?details:loan?loans:financial;
     const title=loan?'Monthly Loan':'Monthly Financial';
-    const rows=member?report?.members:report?.annual;
+    const rows=member?report?.members:reportMonths(report,loan);
     const rate=report?.rates?.[month-1];
-    const names={...labels,...titles,expense:member?'Expense Share':labels.expense,paid:member?'Monthly Installment':titles.paid,fine:member?'Fine':labels.fine,
+    const names={...labels,...titles,...(loan?{remaining:"Total Loan",outstanding:"Remaining Loan"}:{}),expense:member?'Expense Share':labels.expense,paid:member?'Monthly Installment':titles.paid,fine:member?'Fine':labels.fine,
         charge:rate==null?'Interest due':'Interest at '+rate+'%'};
     function cells(row,total=false){
         return fields.map(k=><td key={k} style={{whiteSpace:'nowrap',color:k==='issued'?'#a54219':k==='received'?'#107552':undefined}}>
@@ -84,11 +85,11 @@ export function Report({view}){
                 }}/>
         </label>
         {query.isError || query.isPaused || !report?<PageState query={query} subject="report" empty={query.isSuccess?'No report available':null}/>:<>
+            {(data.warning || report.activity?.some(a=>a.beforeStart && a.posted)) && <p role="alert">Records need reconciliation.</p>}
             {!member && <>
-                <Card title={months[month-1]+' '+year} value={amount(selected[loan?'outstanding':'net'])}>
+                {rows?.some(row=>row.calendarMonth===month) && <Card title={months[month-1]+' '+year} value={amount(selected[loan?'outstanding':'net'])}>
                     <Metrics data={selected} fields={loan?loanSummary:financialSummary} labels={names}/>
-                    {!loan && selected.charge!=null && rate!=null && <small><Label en="Monthly rate"/> {rate}% · <Label en="Opening principal"/> {amount(selected.basis)}</small>}
-                </Card>
+                </Card>}
                 <h3><Label en={title+' Report'}/> · {year}</h3>
             </>}
             {events?<LoanEvents report={report} query={query} personal={!!data.member}/>:!rows?.length?
@@ -99,7 +100,7 @@ export function Report({view}){
                         <tr><th><Label en="SN"/></th><th><Label en={member?'Member Name':'Month'}/></th>{fields.map(k=><th key={k}><Label en={names[k]} hi={k==='charge'?'देय ब्याज':undefined}/></th>)}</tr>
                     </thead>
                     <tbody>{rows?.map((row,i)=><tr key={i}>
-                        <td>{i+1}</td><td>{member?row.name:<Link to={link(loan?'transactions':'members',year,i+1)}>{months[i]}</Link>}</td>
+                        <td>{i+1}</td><td>{member?row.name:<Link to={link(loan?'transactions':'members',year,row.calendarMonth)}>{months[row.calendarMonth-1]}</Link>}</td>
                         {cells(row)}
                     </tr>)}</tbody>
                     {rows && <tfoot><tr><th colSpan="2"><Label en={!member&&loan?'Opening / flows / closing':'Total'}/></th>{cells(member?report.memberTotals:report.totals,true)}</tr></tfoot>}

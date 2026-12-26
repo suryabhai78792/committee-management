@@ -85,3 +85,45 @@
     .financial-report .financial-table a{display:inline;min-height:0}
     .category:has(.cream){break-inside:avoid}
 }
+
+
+/* UIR13 V2.1 Home Amount Lock */
+.category {
+    --home-amount-size:17px;
+    --home-amount-weight:700;
+    --home-amount-color:var(--accent,#6348df);
+}
+
+.category.next-installment,
+.category.committee-balance,
+.category.member-details {
+    --home-amount-color:#107552;
+}
+
+.category .section-head strong,
+.category .metric b.home-final-amount,
+.category.next-installment .minimum .value,
+.category.daily [data-calculation="today"] .subtotal .value {
+    font-size:var(--home-amount-size);
+    font-weight:var(--home-amount-weight);
+    color:var(--home-amount-color);
+    text-align:right;
+    overflow-wrap:anywhere;
+    min-width:0;
+}
+
+.category.next-installment .bill-row.minimum {
+    border-top:0;
+    margin-top:0;
+}
+
+.category.committee-balance .section-head strong {
+    color:var(--home-amount-color);
+}
+
+.category.committee-balance .metric:last-child b.home-final-amount {color:#107552}
+.category.daily {--home-amount-color:#000}
+
+.category .card-content {
+    border-top:0;
+}
