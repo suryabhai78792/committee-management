@@ -11,29 +11,40 @@ function Artwork({slide,open}){
     const src=(!open && slide.ribbon)||slide.image;
     const [failed,setFailed]=useState(null);
     if(src && src!==failed)return <img src={src} alt={slide.alt} draggable={false} onError={()=>setFailed(src)}/>;
-    const pig=slide.theme==='piggy';
-    return <span className={'ad-scene '+slide.theme} role="img" aria-label={slide.alt}><span className="ad-motion">
-        {Array.from({length:12},(_,i)=><i key={i} style={{left:(3+i*8)+'%',animationDelay:-(i*1.31%3.3)+'s',top:(i*37%85)+'%'}}/>)}
-        {pig?<svg viewBox="0 0 240 160" aria-hidden="true">
-            <defs>
-                <radialGradient id="bank" cx=".38" cy=".27" r=".78">
-                    <stop stopColor="#ffe2ec"/><stop offset=".56" stopColor="#ff95bb"/><stop offset="1" stopColor="#c33671"/>
-                </radialGradient>
-            </defs>
-            <path d="M56 87q-29 0-18-13t10 4q-4 13-24 2" fill="none" stroke="#fc8ab0" strokeWidth="6"/>
-            <path d="M74 104v36h24l5-24h42l6 24h23v-40" fill="#de5784"/>
-            <ellipse cx="119" cy="81" rx="77" ry="55" fill="url(#bank)"/>
-            <path d="M85 41q18-6 39-5" fill="none" stroke="#762148" strokeWidth="5" strokeLinecap="round"/>
-            <path d="M143 54q-11-54 20-28l13 16" fill="url(#bank)"/>
-            <circle cx="167" cy="67" r="5" fill="#411834"/>
-            <ellipse cx="193" cy="87" rx="19" ry="16" fill="#ffafc7" stroke="#ee6491" strokeWidth="4"/>
-            <path d="M189 83v8m10-8v8" stroke="#a93060" strokeWidth="4" strokeLinecap="round"/>
-            <circle cx="105" cy="17" r="14" stroke="#ffed99" strokeWidth="4" fill="#eca32b"/>
-        </svg>:<><span className="coin-pile">{Array.from({length:40},(_,i)=>
-            <i key={i} style={{left:(i*31%96)+'%',bottom:(i*17%39+28*Math.sin((i*31%96)*Math.PI/96))+'%',transform:'rotate('+i*47+'deg) scaleX('+(0.45+i%5/8)+')'}}/>)}</span>
-            {open && <span className="ad-shine"><Label hi="आपकी बचत • आपकी कमेटी" en="Your savings • Your committee"/></span>}</>}
-    </span></span>;
+    // Existing approved campaign identifiers remain compatible with the new artwork.
+    const ledger=slide.theme==='piggy'||slide.theme==='ledger';
+    return <span className={'ad-scene '+(ledger?'ledger':'records')} role="img" aria-label={slide.alt}>
+        <span className="ad-motion">
+            {open&&<span className="ad-copy">
+                <span className="ad-kicker">{ledger?'INSTALLMENTS':'COMMITTEE'}</span>
+                <Label hi={ledger?'हर किस्त का सही हिसाब':'आपकी बचत, आपकी कमेटी'}
+                       en={ledger?'Track every installment':'Your savings, your committee'}/>
+            </span>}
+            <svg className="ad-book" viewBox="0 0 190 178" aria-hidden="true">
+                <defs>
+                    <linearGradient id="paper" x2=".3" y2="1"><stop stopColor="#fff"/><stop offset="1" stopColor="#ddecff"/></linearGradient>
+                    <linearGradient id="cover" x2=".9" y2="1"><stop stopColor={ledger?'#82f3dc':'#b8acff'}/><stop offset="1" stopColor={ledger?'#0c938a':'#6850ed'}/></linearGradient>
+                    <linearGradient id="stamp" x2=".6" y2="1"><stop stopColor="#fff4ae"/><stop offset="1" stopColor="#ffad47"/></linearGradient>
+                </defs>
+                <g transform="rotate(-10 95 86)">
+                    <rect x="26" y="25" width="127" height="137" rx="16" fill="#10174a" opacity=".45"/>
+                    <rect x="26" y="19" width="127" height="137" rx="16" fill="url(#cover)"/>
+                    <rect x="37" y="16" width="122" height="133" rx="13" fill="url(#paper)"/>
+                    <path d="M50 16h96q13 0 13 13v21H37V29q0-13 13-13" fill="url(#cover)"/>
+                    {[61,98,135].map(x=><path key={x} d={'M'+x+' 11v16'} stroke="#293469" strokeWidth="8" strokeLinecap="round"/>)}
+                    {ledger?Array.from({length:12},(_,i)=><rect key={i} x={51+i%4*25} y={62+Math.floor(i/4)*25} width="17" height="17" rx="5" fill={i===5?'#10a68e':'#bbd9e9'}/>):<>
+                        <path d="M52 69h50m-50 13h31" stroke="#8086ca" strokeWidth="6" strokeLinecap="round"/>
+                        {[17,32,24,46,57].map((h,i)=><rect key={i} x={52+i*18} y={133-h} width="12" height={h} rx="4" fill="url(#cover)"/>)}
+                    </>}
+                </g>
+                <circle cx="143" cy="136" r="31" fill="#202956" opacity=".25"/>
+                <circle cx="143" cy="130" r="30" fill="url(#stamp)" stroke="#fff3be" strokeWidth="3"/>
+                <path d="m129 130 10 10 18-21" fill="none" stroke="#463074" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+        </span>
+    </span>;
 }
+
 
 function Approval({item,onConfirmed}){
     const touch=useRef(null);

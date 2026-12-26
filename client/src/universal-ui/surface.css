@@ -23,7 +23,7 @@
 .app-shell .modal {max-height:90dvh;overscroll-behavior:contain}
 .app-shell :focus-visible:not(.field input,.field select),.chat :focus-visible:not(.field input,.field select) {outline:2px solid var(--ui-accent);outline-offset:2px}
 .app-shell .topline {color:#72788a}
-.app-shell .topbar{border-block:none;box-shadow:none}
+.app-shell .topbar{border-block:none;box-shadow:none;outline:none}
 .desktop-title,.desktop-status {display:none}
 @media (min-width:768px){
     .topline .desktop-title {display:block;color:#2563eb;max-width:90px}
@@ -46,7 +46,18 @@
 @media(max-width:767px){
  /* Header Show: separator x398/738, avatar center x58. Keep the original type scale. */
  .app-shell{--safe-top:env(safe-area-inset-top,0px);--header:clamp(49px,15.37vw,76px);--bar:calc(var(--header) + var(--safe-top));--unit:calc(var(--header) / 166)}
+ #root .app-shell{box-shadow:none;border-block:0}
+ #root :is(.app-shell,.topbar,.topline,.dash-panel,.ad-face,.dash-notice){
+    outline:0 none;box-shadow:none;border-block:0
+ }
+ #root .dash-panel :is(.ad-face,.dash-notice):focus-visible::after{
+    content:"";position:absolute;inset:calc(var(--bar) + 3px) 4px 5px;
+    border:3px solid #ffda57;border-radius:6px;pointer-events:none
+ }
  .app-shell .topbar{height:var(--bar);padding:var(--safe-top) 0 0}
+ .app-shell .topline{border-block:0;box-shadow:none}
+ .app-shell .topbar::before,.app-shell .topbar::after,
+ .app-shell .topline::before,.app-shell .topline::after{content:none}
  .app-shell .topline{height:100%;display:grid;grid-template-columns:15.65% 73.15% 11.2%;gap:0;align-items:center}
  .app-shell .topline button{display:grid;place-items:center;min-width:0;width:100%;height:100%;padding:0}
  .app-shell .topline button:last-child svg{width:calc(68 * var(--unit));height:calc(68 * var(--unit));transform:translateX(-9%)}

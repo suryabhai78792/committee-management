@@ -14,7 +14,7 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
     const item=items[current],slide=ad?{theme:ad.theme,alt:ad.title,details:ad.details}:ads[index];
     const count=item?items.length:ad?campaigns.length:ads.length;
     const panel=useRef(null);
-    const color=item?'#5636a0':slide.theme==='piggy'?'#292355':'#3f237f';
+    const color=item?'#5636a0':['piggy','ledger'].includes(slide.theme)?'#064550':'#302369';
     useLayoutEffect(()=>{
         const node=panel.current, shell=node.closest('.app-shell');
         if(!shell)return;
@@ -25,11 +25,16 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
             const mobile=matchMedia('(max-width:767px)').matches;
             // Native scroll already includes drag and momentum. Never add pointer deltas.
             const box=node.getBoundingClientRect();
-            const progress=mobile?Math.min(1,Math.max(0,-box.top/Math.max(1,box.height-bar.getBoundingClientRect().height))):1;
+            const range=Math.max(1,box.height-bar.getBoundingClientRect().height);
+            const displacement=Math.min(range,Math.max(0,-box.top));
+            const progress=mobile?displacement/range:1;
+            // The panel has already travelled -d in normal flow. Cancel half once.
+            node.style.setProperty('--parallax',mobile?displacement/2+'px':'0px');
             shell.style.setProperty('--collapse',String(progress));
             if(theme)theme.content='#'+color.slice(1).match(/../g).map(hex=>{
                 const c=parseInt(hex,16);
-                const tint=item?progress:.12+.88*progress;
+                // The artwork fades onto white underneath the translucent white bar.
+                const tint=1-(item?1:.94)*(1-progress)**2;
                 return Math.round(c+(255-c)*tint).toString(16).padStart(2,'0');
             }).join('');
         }

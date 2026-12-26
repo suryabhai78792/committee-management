@@ -15,5 +15,6 @@ test('dashboard prioritizes authorized outstanding votes then committee, SCC and
     assert.deepEqual(priorityItems('Admin',loans,notices),[notices[3],notices[1]]);
     assert.deepEqual(priorityItems('Member',[loans[1]]),[]);
     assert.deepEqual(priorityItems('Member'),[]);
-    assert.deepEqual(ads.map(a=>a.theme),['coins','piggy']);
+    assert.deepEqual(ads.map(a=>a.theme),['records','ledger']);
+    for(const ad of ads)assert.doesNotMatch(ad.alt,/falling|coins/i);
 });

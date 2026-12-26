@@ -80,6 +80,14 @@ export async function verify(ctx){
                         bell:rgb(css('.topline button:last-child svg').color),base:rgb(css('.topline button:last-child').color),
                         white:rgb(css('.topbar').backgroundColor),avatar:css('.topline .msg-avatar').backgroundColor,
                         borders:[css('.topbar').borderTopWidth,css('.topbar').borderBottomWidth,css('.date-label').borderRightWidth],
+                        dashboard:el('.page>.stack').getBoundingClientRect().top,
+                        cover:getComputedStyle(panel,'::after').zIndex,
+                        layers:[css('.dash-panel').zIndex,css('.page>.stack').zIndex],
+                        edges:['.app-shell','.topbar','.topline','.dash-panel','.ad-face'].map(s=>{
+                            const c=css(s);return [s,c.borderTopWidth,c.borderBottomWidth,c.boxShadow,c.outlineWidth]
+                        }),
+                        pseudo:['.topbar','.topline'].every(s=>['::before','::after'].every(p=>getComputedStyle(el(s),p).content==='none')),
+                        promo:!!el('.ad-book')&&!el('.coin-pile,.ad-scene i')&&!document.getAnimations().some(a=>a.animationName==='dash-fall'),
                         artTop:el('.ad-scene').getBoundingClientRect().top,clip:css('.ad-motion').clipPath,
                         motion:el('.ad-motion').getBoundingClientRect().top,bar:bar.getBoundingClientRect().bottom}
                 })()`);
@@ -90,15 +98,34 @@ export async function verify(ctx){
                 assert.ok(base.motion>=base.bar-.1);
                 function verifySample(sample){
                     const p=Math.min(1,sample.y/sample.distance);
+                    for(const [node,...edges] of sample.edges)assert.deepEqual(edges,['0px','0px','none','0px'],node+' '+JSON.stringify(edges));
+                    assert.ok(sample.pseudo&&sample.promo,'pseudo '+sample.pseudo+' artwork '+sample.promo);
+                    assert.deepEqual(sample.layers,['0','1']);
+                    assert.equal(sample.cover,'1');
+                    const dy=base.dashboard-sample.dashboard;
+                    assert.ok(Math.abs(dy-sample.y)<.05);
+                    if(dy<=sample.distance+.01)assert.ok(Math.abs(base.artTop-sample.artTop-dy/2)<.05,JSON.stringify(sample));
                     assert.ok(Math.abs(sample.progress-p)<.002&&Math.abs(sample.art-1+p)<.002,JSON.stringify(sample));
                     assert.ok(Math.abs(sample.white[3]-255*p)<2);
                     assert.equal(sample.avatar,base.avatar);
                     sample.base.forEach((v,i)=>assert.ok(Math.abs(sample.bell[i]-(255+(v-255)*p))<=1,JSON.stringify(sample)));
                 }
+                for(const offset of [20,50,100,200]){
+                    await scroll(offset);
+                    const sample=await frame();
+                    verifySample(sample);
+                    assert.equal(sample.y,offset);
+                    assert.equal(base.artTop-sample.artTop,offset/2);
+                    samples.push(sample);
+                }
                 for(const pct of [0,.25,.5,.75,1,.75,.5,.25,0]){
                     await scroll(Math.ceil(base.distance*pct));
                     const sample=await frame();
                     verifySample(sample);samples.push(sample);
+                    if(width===390&&samples.length<=9){
+                        const shot=await page.cmd('Page.captureScreenshot',{clip:{x:0,y:sample.y,width,height:360,scale:1}});
+                        writeFileSync(out('overlay-'+auth.user.role+'-'+pct*100+'.png'),Buffer.from(shot.data,'base64'));
+                    }
                 }
                 writeFileSync(out('frames-'+auth.user.role+'-'+width+'.json'),JSON.stringify(samples));
                 if(width===390){
@@ -122,7 +149,9 @@ export async function verify(ctx){
                     await page.evaluate(`window.trace=[];window.lifted=false;
                         window.addEventListener('touchend',()=>{window.lifted=true},{once:true});
                         window.addEventListener('scroll',()=>{
-                            window.trace.push([scrollY,window.lifted,+getComputedStyle(document.querySelector('.mobile-time')).opacity]);
+                            window.trace.push([scrollY,window.lifted,+getComputedStyle(document.querySelector('.mobile-time')).opacity,
+                                document.querySelector('.ad-scene').getBoundingClientRect().top,
+                                document.querySelector('.page>.stack').getBoundingClientRect().top]);
                         },{passive:true});true`);
                     // Give the compositor real finger timestamps even on a loaded test host.
                     const t=Date.now()/1000-.08;
@@ -137,7 +166,10 @@ export async function verify(ctx){
                     verifySample(coast);
                     const trace=await page.evaluate('window.trace');
                     writeFileSync(out('momentum-'+auth.user.role+'.json'),JSON.stringify(trace));
-                    for(const [y,,opacity] of trace)assert.ok(Math.abs(Math.min(1,y/base.distance)-opacity)<.003);
+                    for(const [y,,opacity,top,dashboard] of trace){
+                        assert.ok(Math.abs(Math.min(1,y/base.distance)-opacity)<.003);
+                        if(y<=base.distance)assert.ok(Math.abs((base.dashboard-dashboard)/2+top)<.05);
+                    }
                     console.log('Post-release scroll samples',trace.filter(row=>row[1]).length);
                     console.log('Native release and coast offsets',released.y,coast.y);
                     await scroll(0);
