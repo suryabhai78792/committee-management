@@ -11,6 +11,9 @@ export async function verify(ctx){
     return browser({...ctx,scenario:async device=>{
         const guest=await device(null,true);
         await guest.wait('document.querySelector(".login-card a")','login recovery link');
+        assert.deepEqual(await guest.evaluate(`[document.querySelector('.login-card h1').innerText,
+            document.querySelectorAll('.login-card p').length,document.querySelectorAll('.login-card input').length,
+            document.querySelector('.login-card a').pathname]`),['Committee Management',0,2,'/forgot-password']);
         await guest.evaluate('document.querySelector(".login-card a").click()');
         await guest.wait('location.pathname==="/forgot-password"&&document.querySelector("input[type=email]")','recovery page');
         assert.equal(await guest.evaluate('!!document.querySelector("details,input[type=password]")'),false);
@@ -67,6 +70,93 @@ export async function verify(ctx){
                 assert.equal(metrics[2],true);
                 assert.ok(Math.abs(first.avatar[2]-width*101/1080)<1);
                 assert.equal(first.opacity,0);
+                const frame=async()=>page.evaluate(`(()=>{
+                    const el=s=>document.querySelector(s),css=s=>getComputedStyle(el(s));
+                    const ctx=document.createElement('canvas').getContext('2d');
+                    function rgb(color){ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data]}
+                    const bar=el('.topbar'),panel=el('.dash-panel');
+                    const distance=panel.getBoundingClientRect().height-bar.getBoundingClientRect().height;
+                    return {distance,y:scrollY,progress:+css('.mobile-time').opacity,art:+css('.ad-face').opacity,
+                        bell:rgb(css('.topline button:last-child svg').color),base:rgb(css('.topline button:last-child').color),
+                        white:rgb(css('.topbar').backgroundColor),avatar:css('.topline .msg-avatar').backgroundColor,
+                        borders:[css('.topbar').borderTopWidth,css('.topbar').borderBottomWidth,css('.date-label').borderRightWidth],
+                        artTop:el('.ad-scene').getBoundingClientRect().top,clip:css('.ad-motion').clipPath,
+                        motion:el('.ad-motion').getBoundingClientRect().top,bar:bar.getBoundingClientRect().bottom}
+                })()`);
+                await page.evaluate('new Promise(done=>setTimeout(()=>done(true),260))');
+                const base=await frame(),samples=[];
+                assert.deepEqual(base.borders,['0px','0px','1px']);
+                assert.equal(base.artTop,0);
+                assert.ok(base.motion>=base.bar-.1);
+                function verifySample(sample){
+                    const p=Math.min(1,sample.y/sample.distance);
+                    assert.ok(Math.abs(sample.progress-p)<.002&&Math.abs(sample.art-1+p)<.002,JSON.stringify(sample));
+                    assert.ok(Math.abs(sample.white[3]-255*p)<2);
+                    assert.equal(sample.avatar,base.avatar);
+                    sample.base.forEach((v,i)=>assert.ok(Math.abs(sample.bell[i]-(255+(v-255)*p))<=1,JSON.stringify(sample)));
+                }
+                for(const pct of [0,.25,.5,.75,1,.75,.5,.25,0]){
+                    await scroll(Math.ceil(base.distance*pct));
+                    const sample=await frame();
+                    verifySample(sample);samples.push(sample);
+                }
+                writeFileSync(out('frames-'+auth.user.role+'-'+width+'.json'),JSON.stringify(samples));
+                if(width===390){
+                    const drag=(type,y)=>page.cmd('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:164,y}]:[]});
+                    await drag('touchStart',215);
+                    for(const y of [195,165,140,115]){
+                        await drag('touchMove',y);
+                        await new Promise(r=>setTimeout(r,90));
+                        verifySample(await frame());
+                    }
+                    const held=await frame();
+                    assert.ok(held.y>0);
+                    await new Promise(r=>setTimeout(r,160));
+                    assert.equal((await frame()).y,held.y);
+                    await drag('touchMove',175);
+                    await page.wait('scrollY<'+held.y,'immediate reverse');
+                    verifySample(await frame());
+                    await drag('touchEnd');
+                    await new Promise(r=>setTimeout(r,500));
+                    await scroll(0);
+                    await page.evaluate(`window.trace=[];window.lifted=false;
+                        window.addEventListener('touchend',()=>{window.lifted=true},{once:true});
+                        window.addEventListener('scroll',()=>{
+                            window.trace.push([scrollY,window.lifted,+getComputedStyle(document.querySelector('.mobile-time')).opacity]);
+                        },{passive:true});true`);
+                    // Give the compositor real finger timestamps even on a loaded test host.
+                    const t=Date.now()/1000-.08;
+                    for(const [i,y] of [226,206,176,141,106,0].entries()){
+                        await page.cmd('Input.dispatchTouchEvent',{type:!i?'touchStart':y?'touchMove':'touchEnd',
+                            timestamp:t+i*.012,touchPoints:y?[{x:164,y}]:[]});
+                    }
+                    await page.wait('scrollY>0','fast swipe');
+                    const released=await frame();
+                    await new Promise(r=>setTimeout(r,400));
+                    const coast=await frame();
+                    verifySample(coast);
+                    const trace=await page.evaluate('window.trace');
+                    writeFileSync(out('momentum-'+auth.user.role+'.json'),JSON.stringify(trace));
+                    for(const [y,,opacity] of trace)assert.ok(Math.abs(Math.min(1,y/base.distance)-opacity)<.003);
+                    console.log('Post-release scroll samples',trace.filter(row=>row[1]).length);
+                    console.log('Native release and coast offsets',released.y,coast.y);
+                    await scroll(0);
+                    assert.equal((await read()).ad,first.ad);
+                    if(auth===a){
+                        writeFileSync(out('expanded.png'),Buffer.from((await page.cmd('Page.captureScreenshot')).data,'base64'));
+                        await drag('touchStart',155);
+                        await new Promise(r=>setTimeout(r,8300));
+                        assert.equal((await read()).ad,first.ad);
+                        await drag('touchEnd');
+                        await page.evaluate('document.activeElement.blur()');
+                        await page.wait('document.querySelector(".ad-face").ariaLabel!=='+JSON.stringify(first.ad),'automatic rotation');
+                        await page.evaluate('new Promise(done=>setTimeout(()=>done(true),280))');
+                        writeFileSync(out('rotated.png'),Buffer.from((await page.cmd('Page.captureScreenshot')).data,'base64'));
+                        assert.notEqual((await read()).theme,first.theme);
+                        await page.evaluate('document.querySelector(".ad-face").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}))');
+                        await page.wait('document.querySelector(".ad-face").ariaLabel==='+JSON.stringify(first.ad),'manual selection');
+                    }
+                }
                 for(const [x,type] of [[265,'touchStart'],[140,'touchMove'],[60,'touchMove'],[0,'touchEnd']])
                     await page.cmd('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:132}]:[]});
                 const changed=await read();
@@ -89,6 +179,17 @@ export async function verify(ctx){
                 assert.equal((await read()).opacity,0);
             }
             console.log('PASS',auth.user.role,'five widths, swipe, reverse scroll, icons and theme');
+            if(auth===a){
+                const sizes=await page.evaluate(`(()=>{
+                  const size=s=>getComputedStyle(document.querySelector(s)).fontSize;
+                  const heading=size('.daily .section-head strong');
+                  document.querySelector('.daily button').click();
+                  return new Promise(resolve=>requestAnimationFrame(()=>resolve([heading,...['.subtotal .sub','.subtotal .value','.metric:last-child b','.metric:first-child b'].map(s=>size('.daily '+s))])));
+                })()`);
+                assert.deepEqual(sizes.slice(1,4),Array(3).fill(sizes[0]));
+                assert.equal(sizes[4],'14px');
+                console.log('PASS daily amounts',sizes);
+            }
         }
         for(const paid of [false,true]){
             if(paid){
@@ -111,6 +212,16 @@ export async function verify(ctx){
             const card=await page.evaluate(`(()=>{const c=document.querySelector('.next-installment');
                 return [c.querySelector('time').dateTime,c.querySelectorAll('button').length,!!c.querySelector('[role=status]'),c.innerText]})()`);
             assert.deepEqual(card.slice(0,3),[info.dueAt,1,false]);
+            await page.evaluate('document.querySelector(".member-details button").click()');
+            const lines=await page.evaluate(`(()=>{
+                const style=e=>{const s=getComputedStyle(e);return [s.borderBottom,s.paddingTop,s.paddingBottom,e.getBoundingClientRect().left,e.getBoundingClientRect().right]};
+                const rows=[...document.querySelectorAll('.next-installment .calculation > .bill-row')];
+                return [style(document.querySelector('.member-details .metric')),rows.slice(0,-1).map(style),
+                    getComputedStyle(rows.at(-1)).borderBottomWidth,getComputedStyle(document.querySelector('.next-installment .card-content')).borderTopWidth]
+            })()`);
+            assert.ok(lines[1].length>=3);
+            for(const row of lines[1])assert.deepEqual(row,lines[0]);
+            assert.deepEqual(lines.slice(2),['0px','0px']);
             assert.doesNotMatch(card[3],/Current month paid|Payable Amount Details|भुगतान हो चुका/i);
             console.log('PASS installment',info.status,'date and no redundant status');
         }

@@ -38,7 +38,6 @@ export default function Login() {
       <form className="login-card" onSubmit={submit}>
         <div className="brand-icon"><WalletCards size={30} /></div>
         <h1><Label en="Committee Management"/></h1>
-        <p><Label en="Securely manage your committee finances"/></p>
         <div className="role-switch">
           {['Admin', 'Member'].map(name => (
             <button key={name} type="button" disabled={busy} aria-pressed={role === name}

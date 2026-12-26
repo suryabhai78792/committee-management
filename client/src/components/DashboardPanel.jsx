@@ -12,7 +12,7 @@ function Artwork({slide,open}){
     const [failed,setFailed]=useState(null);
     if(src && src!==failed)return <img src={src} alt={slide.alt} draggable={false} onError={()=>setFailed(src)}/>;
     const pig=slide.theme==='piggy';
-    return <span className={'ad-scene '+slide.theme} role="img" aria-label={slide.alt}>
+    return <span className={'ad-scene '+slide.theme} role="img" aria-label={slide.alt}><span className="ad-motion">
         {Array.from({length:12},(_,i)=><i key={i} style={{left:(3+i*8)+'%',animationDelay:-(i*1.31%3.3)+'s',top:(i*37%85)+'%'}}/>)}
         {pig?<svg viewBox="0 0 240 160" aria-hidden="true">
             <defs>
@@ -32,7 +32,7 @@ function Artwork({slide,open}){
         </svg>:<><span className="coin-pile">{Array.from({length:40},(_,i)=>
             <i key={i} style={{left:(i*31%96)+'%',bottom:(i*17%39+28*Math.sin((i*31%96)*Math.PI/96))+'%',transform:'rotate('+i*47+'deg) scaleX('+(0.45+i%5/8)+')'}}/>)}</span>
             {open && <span className="ad-shine"><Label hi="आपकी बचत • आपकी कमेटी" en="Your savings • Your committee"/></span>}</>}
-    </span>;
+    </span></span>;
 }
 
 function Approval({item,onConfirmed}){

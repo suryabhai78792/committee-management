@@ -123,6 +123,20 @@
 
 .category.committee-balance .metric:last-child b.home-final-amount {color:#107552}
 .category.daily {--home-amount-color:#000}
+.category.daily [data-calculation="today"] .subtotal .sub,
+.category.daily .metric:last-child b {font-size:var(--home-amount-size)}
+
+/* Same inset and separator for adjacent rows in both member cards. */
+.member-details .metric:not(:last-child),
+.next-installment .embedded-calculation > .bill-row:not(:last-child) {
+    padding-block:9px;
+    border-bottom:1px solid #f0f0f4;
+}
+.next-installment .embedded-calculation > .bill-row {
+    margin-inline:calc(var(--card-padding) + var(--card-content-inline));
+    padding-inline:0;
+    padding-block:9px;
+}
 
 .category .card-content {
     border-top:0;

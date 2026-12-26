@@ -4,24 +4,35 @@
 .dash-panel{
     order:-1;position:relative;isolation:isolate;overflow:hidden;
     width:100cqw;margin:0 0 18px calc(50% - 50cqw);
-    height:25dvh;background:#5636a0;color:white;transition:height .25s ease;
+    height:25dvh;background:#5636a0;color:white;
     --fall:25dvh;
 }
 .dash-panel[data-open=false]{height:65px;--fall:65px}
 .dash-panel :is(.ad-face,.dash-notice){touch-action:pan-y pinch-zoom}
-.slide-enter{display:block;height:100%;animation:slide-in .24s ease-out}
-@keyframes slide-in{from{transform:translateX(12%);opacity:.35}}
+.slide-enter{display:block;height:100%}
+.slide-enter .ad-motion,.slide-enter img{animation:slide-in .24s ease-out}
+@keyframes slide-in{from{transform:translateX(calc(12% * var(--direction)));opacity:.45}}
 .slide-dots{display:flex;gap:5px;position:absolute;bottom:10px;left:50%;transform:translateX(-50%);pointer-events:none}
 .slide-dots i{width:6px;height:6px;border-radius:50%;background:#ffffff70}
 .slide-dots .selected{background:white}
-@media(prefers-reduced-motion:reduce){.slide-enter{animation:none}}
+@media(prefers-reduced-motion:reduce){.slide-enter .ad-motion,.slide-enter img{animation:none}}
 @media(max-width:767px){
  .app-shell:has(.dash-panel){margin:0;border-radius:0;min-height:132dvh}
- .app-shell:has(.dash-panel) .topbar{border-radius:0;background:rgb(255 255 255 / var(--collapse,0));border-color:rgb(209 213 219 / var(--collapse,0))}
+ .app-shell:has(.dash-panel) .topbar{border-radius:0;background:rgb(255 255 255 / var(--collapse,0));transition:none}
+ .app-shell:has(.dash-panel) .topline button:last-child svg{
+    color:color-mix(in srgb,currentColor calc(100% * var(--collapse,0)),white);
+    transition:none
+ }
  .app-shell:has(.dash-panel) .mobile-time{opacity:var(--collapse,0)}
- .page>.dash-panel[data-open=true]{margin-top:calc(-1 * var(--bar));height:max(235px,32dvh);border-radius:0;background:var(--slide-color);transition:none}
- .dash-panel :is(.dash-notice,.ad-face){padding-top:var(--bar);background:var(--slide-color);opacity:calc(1 - var(--collapse,0))}
- .dash-panel .campaign-title{top:var(--bar)}
+ /* Reference picture ends at y515 of 738 wide, including the OS inset. */
+ .page>.dash-panel[data-open=true]{margin-top:calc(-1 * var(--bar));height:calc(clamp(200px,62vw,330px) + var(--safe-top));border-radius:0;background:white}
+ .dash-panel :is(.dash-notice,.ad-face,.slide-dots){opacity:calc(1 - var(--collapse,0));transition:none}
+ .dash-panel :is(.dash-notice,.ad-face){background:var(--slide-color)}
+ .dash-panel .dash-notice{padding-top:var(--bar)}
+ .dash-panel .ad-face::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#ffffff1f,transparent 48%)}
+ .dash-panel .ad-scene::before{content:"";position:absolute;inset:0;background:linear-gradient(var(--slide-color),transparent 50%)}
+ .dash-panel .ad-scene .ad-motion{top:var(--bar);clip-path:inset(calc(var(--collapse,0) * 100%) 0 0);--fall:100%}
+ .dash-panel .campaign-title{top:calc(var(--bar) + var(--collapse,0) * (100% - var(--bar)))}
 }
 .ad-face,.dash-notice{
     position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;
@@ -41,7 +52,8 @@
 }
 .ad-scene i:after{content:'';position:absolute;inset:9%;border:1px solid #fff3b8aa;border-radius:50%}
 .coins i:nth-child(4n){filter:grayscale(1) brightness(1.16)}
-.ad-scene>i{animation:dash-fall 3.3s linear infinite}
+.ad-motion{position:absolute;inset:0;overflow:hidden;transform-origin:top center}
+.ad-motion>i{animation:dash-fall 3.3s linear infinite}
 @keyframes dash-fall{
     from{top:-50px;transform:rotateY(0deg) rotate(20deg)}
     to{top:var(--fall);transform:rotateY(540deg) rotate(220deg)}
@@ -70,5 +82,5 @@
 }
 @media(prefers-reduced-motion:reduce){
     .dash-panel{transition:none}
-    .ad-scene>i{animation:none}
+    .ad-motion>i{animation:none}
 }
