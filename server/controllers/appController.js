@@ -606,11 +606,11 @@ export async function downloadRecords(req, res) {
   if (req.user.role === 'Member') filter.member = req.user._id;
   const rows = await Deposit.find(filter).populate({path:'member',select:'name',match:{committee:c._id}}).sort({ year: 1, month: 1 }).lean();
   await projectDeposits(rows);
-  const csv = ['Month,Year,Name,Monthly,Loan,Interest,Received,Total,Fine,Repayment,Corrections', ...rows.map(r => {
+  const records = rows.map(r => {
     const effective=r.adjustedReceipt||r.receipt;
     const total=effective?.total??decimal(cents(r.monthly)+cents(r.loan)+cents(r.interest)+cents(r.fine??0));
-    return [r.month,r.year,`"${(r.member?.name||'').replaceAll('"','""')}"`,r.monthly,r.loan,r.interest,r.received,
-      total,r.fine,effective?.repayment,r.appliedCorrections?.map(a=>a.id).join(' ')].join(',');
-  })].join('\n');
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="committee-records.csv"'); res.send(csv);
+    return [r.month,r.year,r.member?.name||'',r.monthly,r.loan,r.interest,r.received,
+      total,r.fine,effective?.repayment,r.appliedCorrections?.map(a=>a.id).join(' ')];
+  });
+  res.set('Cache-Control','no-store').json({records});
 }

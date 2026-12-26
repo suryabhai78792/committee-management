@@ -8,6 +8,21 @@
     --fall:25dvh;
 }
 .dash-panel[data-open=false]{height:65px;--fall:65px}
+.dash-panel :is(.ad-face,.dash-notice){touch-action:pan-y pinch-zoom}
+.slide-enter{display:block;height:100%;animation:slide-in .24s ease-out}
+@keyframes slide-in{from{transform:translateX(12%);opacity:.35}}
+.slide-dots{display:flex;gap:5px;position:absolute;bottom:10px;left:50%;transform:translateX(-50%);pointer-events:none}
+.slide-dots i{width:6px;height:6px;border-radius:50%;background:#ffffff70}
+.slide-dots .selected{background:white}
+@media(prefers-reduced-motion:reduce){.slide-enter{animation:none}}
+@media(max-width:767px){
+ .app-shell:has(.dash-panel){margin:0;border-radius:0;min-height:132dvh}
+ .app-shell:has(.dash-panel) .topbar{border-radius:0;background:rgb(255 255 255 / var(--collapse,0));border-color:rgb(209 213 219 / var(--collapse,0))}
+ .app-shell:has(.dash-panel) .mobile-time{opacity:var(--collapse,0)}
+ .page>.dash-panel[data-open=true]{margin-top:calc(-1 * var(--bar));height:max(235px,32dvh);border-radius:0;background:var(--slide-color);transition:none}
+ .dash-panel :is(.dash-notice,.ad-face){padding-top:var(--bar);background:var(--slide-color);opacity:calc(1 - var(--collapse,0))}
+ .dash-panel .campaign-title{top:var(--bar)}
+}
 .ad-face,.dash-notice{
     position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;
     touch-action:pinch-zoom;user-select:none;border:none;color:inherit;background:none;

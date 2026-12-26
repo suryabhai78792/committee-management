@@ -92,33 +92,21 @@ export function AuthProvider({children}){
     },[state.token,state.enroll,restoreSession]);
     useEffect(()=>{
         if(!state.pinSet)return;
-        let last=Date.now(),hidden=document.hidden?last:0,sent=0;
-        const pulse=value=>void post('/auth/pulse',{state:value}).catch(()=>{if(currentToken())lock()});
-        function check(){
-            const now=Date.now();
-            if(now-last>=300000||(hidden&&now-hidden>=60000)){lock();return false}
-            return true;
+        const controller=new AbortController();
+        const {signal}=controller;
+        // A hidden page is not evidence that the operating system locked.
+        addEventListener('offline',lock,{signal});
+        if('IdleDetector' in window && navigator.permissions){
+            navigator.permissions.query({name:'idle-detection'}).then(permission=>{
+                if(signal.aborted||permission.state!=='granted')return;
+                const detector=new IdleDetector();
+                detector.addEventListener('change',()=>{
+                    if(detector.screenState==='locked')lock();
+                },{signal});
+                return detector.start({threshold:60000,signal});
+            }).catch(()=>{}); // Unsupported platform or permission unavailable.
         }
-        function activity(e){
-            if(!e.isTrusted||!check()||document.hidden)return;
-            last=Date.now();
-            if(last-sent>15000){sent=last;pulse('active')}
-        }
-        function visibility(){
-            if(document.hidden){hidden=Date.now();pulse('background')}
-            else if(check()){hidden=0;pulse('active')}
-        }
-        const events=['pointerdown','keydown','wheel','touchmove','input'];
-        events.forEach(k=>addEventListener(k,activity,true));
-        document.addEventListener('visibilitychange',visibility);
-        addEventListener('offline',lock);
-        addEventListener('pagehide',lock);
-        const timer=setInterval(check,1000);
-        return ()=>{
-            events.forEach(k=>removeEventListener(k,activity,true));
-            document.removeEventListener('visibilitychange',visibility);
-            removeEventListener('offline',lock);removeEventListener('pagehide',lock);clearInterval(timer);
-        };
+        return ()=>controller.abort();
     },[state.pinSet,lock]);
     async function login(values){
         const ticket=++version.current;

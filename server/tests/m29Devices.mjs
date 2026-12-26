@@ -85,7 +85,8 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                     url:origin+'/api/auth',path:'/api/auth',httpOnly:true,sameSite:'Strict'});
             }
             await cmd('Page.navigate', { url: origin + (scenario ? '/' : user ? '/messages' : '/login') });
-            if(process.argv.includes('--membership') || process.argv[4]==='Quota'){
+            if(!user&&process.argv.includes('--v22'))await wait('document.querySelector(".login-card input")','guest');
+            else if(process.argv.includes('--membership') || process.argv[4]==='Quota' || (process.argv[4]==='CFD13'&&!process.argv.includes('--ua')&&user?.pinSet)){
                 await wait('document.querySelector("input[name=pin], .resource-capacity, main.page")','authenticated fixture');
                 if(await evaluate('document.body.innerText.includes("App locked")')){
                     await evaluate('document.querySelector("input[name=pin]").focus()');
@@ -94,6 +95,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                     await wait('!document.querySelector(".login-card")','fixture PIN unlocked');
                 }
                 await wait('document.querySelector(".resource-capacity, main.page")','fixture home');
+                if(process.argv.includes('--installment-lock')&&user.user.role==='Admin')await wait('document.querySelector(".resource-capacity")','quota form');
             }
             else if(process.argv[4]==='Quota'||(process.argv.includes('--installment-lock') && user?.user?.role==='Admin'))await wait('document.querySelector(".resource-capacity")','quota form');
             else if(process.argv.includes('--ua') && process.argv.includes('--browser'))await wait('document.querySelector(".login-card input, .welcome, main.page")','UA initial page');
@@ -328,7 +330,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
         await second.evaluate('document.querySelector("[aria-label=Profile]").click()');
         await second.wait('document.querySelector(".logout")', 'logout button');
         await second.evaluate('document.querySelector(".logout").click()');
-        await second.wait('!localStorage.getItem("committee_token")', 'logout');
+        await second.wait('!localStorage.getItem("committee_session_id")', 'logout');
         await api(b2, 'messages', undefined, 401);
         console.log('PASS IN05 remote logout across tabs, separate profile remains authorized, local logout');
     } finally { clean.reverse().forEach(close => close()); }

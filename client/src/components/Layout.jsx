@@ -3,7 +3,6 @@ import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
 import {Avatar} from './MessageInfo';
-import NameRequest from './NameRequest';
 import {useLayoutEffect,useRef} from 'react';
 import {useCommittee} from '../context/CommitteeContext';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -32,17 +31,18 @@ function MobileClock({mode,now}){
    const box=ref.current;
    function fit(){
      if(!box.clientWidth)return;
-     const line=box.firstElementChild;
-     line.style.fontSize='16px';
-     const size=16*box.clientWidth/line.getBoundingClientRect().width;
-     line.style.fontSize=Math.floor(size*10)/10+'px';
+     for(const line of box.querySelectorAll('.date-label,b')){
+       line.style.fontSize='';
+       const size=parseFloat(getComputedStyle(line).fontSize);
+       if(line.scrollWidth>line.clientWidth)line.style.fontSize=(size*line.clientWidth/line.scrollWidth)+'px';
+     }
    }
    const observer=new ResizeObserver(fit);
    observer.observe(box);
    fit();
    return ()=>observer.disconnect();
  },[date,now.getHours()]);
- return <span className="mobile-time" ref={ref}><span>{date} | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span></span>;
+ return <span className="mobile-time" ref={ref}><span className="date-label">{date}</span><b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>;
 }
 
 export default function Layout() {
@@ -100,13 +100,12 @@ export default function Layout() {
    </nav>
    {drawer&&<LanguageScope kind="en"><div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
      <aside className="drawer universal-profile" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
-       <div className="drawer-top identity">{user.photo?<img src={user.photo} alt="Profile" className="avatar"/>:<Avatar name={user.name}/>}<button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
+       <div className="drawer-top identity"><Avatar name={user.name}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
          <b>{user.name}</b>{user.email && <small>{user.email}</small>}
 
-         <div className="profile-committee">{selection.list?.length>1?selection.picker:<span>{selection.list?.find(c=>c._id===selection.id)?.name}</span>}</div>
+         <div className="profile-committee">{selection.list?.find(c=>c._id===selection.id)?.name}</div>
          <small>{user.role}</small>
        </div>
-       <NameRequest admin={admin}/>
        {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
          <Icon size={19}/><Label hi={hi} en={label}/>
        </button>)}

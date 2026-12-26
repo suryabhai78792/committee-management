@@ -4,6 +4,7 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {browser} from './m29Devices.mjs';
 import {Committee,User} from '../models/index.js';
+import {period as currentPeriod} from '../controllers/accounting.js';
 import {amount} from '../../client/src/universal-ui/utils/formatAmount.js';
 
 const before=process.argv.includes('--baseline');
@@ -11,35 +12,6 @@ const dir=resolve(process.argv[3],'..',before?'before-cards':'after-cards');
 const save=(name,data)=>writeFileSync(resolve(dir,name),data);
 const widths=[320,360,390,768,1280];
 const green='rgb(16, 117, 82)';
-
-async function creation(page,go,admin){
-    const form='document.querySelector(".resource-capacity").parentElement';
-    const committees=[];
-    for(const dueDay of [5,15,20]){
-        const field=form+'.querySelector("input[type=number]")';
-        await page.wait(field,'creation due day');
-        const input=await page.evaluate(`(()=>{const e=${field};return [e.min,e.max,e.value,e.disabled,e.getBoundingClientRect().width]})()`);
-        assert.deepEqual(input.slice(0,2),['5','28']);
-        if(dueDay!==20)assert.equal(input[2],'5');
-        assert.ok(!input[3] && input[4]>0);
-        await page.evaluate(form+'.querySelector("input").focus()');
-        await page.cmd('Input.insertText',{text:'Window '+dueDay});
-        await page.evaluate(`(()=>{const e=${field};Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'${dueDay}');e.dispatchEvent(new Event('input',{bubbles:true}));e.scrollIntoView({block:'center'})})()`);
-        await page.wait('!'+form+'.querySelector("button.primary").disabled','create enabled');
-        save('form-'+dueDay+'.png',Buffer.from((await page.cmd('Page.captureScreenshot')).data,'base64'));
-        await page.evaluate(form+'.querySelector("button.primary").click()');
-        if(dueDay===5){
-            await page.wait('document.querySelector(".welcome")','initial selection');
-            await go(page,'/settings');
-        }
-        await page.wait('document.querySelector(".resource-capacity")?.innerText.includes("'+(committees.length+1)+' of 5")','created');
-        const committee=await Committee.findOne({admin:admin.id,name:'Window '+dueDay}).lean();
-        assert.equal(committee.dueDay,dueDay);
-        committees.push(committee);
-    }
-    console.log('PASS first committee and Settings create, default, range and persisted 5,15,20');
-    return committees;
-}
 
 function inspect(){
     const card=document.querySelector('.next-installment');
@@ -83,7 +55,7 @@ async function capture(page,member,day,paid,mode,width,expanded){
     assert.ok(v.calendar && v.trigger && v.fit,name+' header');
     assert.equal(v.content,expanded);
     assert.equal(v.open,String(expanded));
-    const payable=before && expanded?undefined:amount(member.payable);
+    const payable=expanded?undefined:amount(member.payable);
     assert.equal(v.amount,payable);
     assert.equal(v.header,'NextInstallment'+(payable||''));
     if(payable)assert.equal(v.color,green);
@@ -93,7 +65,7 @@ async function capture(page,member,day,paid,mode,width,expanded){
         return;
     }
     const [year,month]=member.nextMonth.split('-');
-    const expected=String(day-4).padStart(2,'0')+'..'+String(day).padStart(2,'0')+'/'+month+'/'+year;
+    const expected=String(Math.max(1,day-5)).padStart(2,'0')+'..'+String(day).padStart(2,'0')+'/'+month+'/'+year;
     assert.equal(v.date,expected);
     assert.equal(v.first,expected);
     assert.equal(v.dueAt,member.dueAt);
@@ -101,14 +73,9 @@ async function capture(page,member,day,paid,mode,width,expanded){
         assert.equal(v.dateColor,green);
         assert.ok(Math.abs(v.dateGap)<1,name+' right edge '+v.dateGap);
     }
-    if(paid){
-        assert.ok(v.paid.includes(mode==='en'?'Current month paid':'भुगतान हो चुका'));
-        assert.deepEqual(v.values,[]);
-    }else{
-        const q=member.nextInstallment;
-        assert.deepEqual(v.values,[q.installment,q.charge,q.fine,q.minimum].map(amount));
-        assert.equal(v.paid,undefined);
-    }
+    const q=member.nextInstallment;
+    assert.deepEqual(v.values,[q.installment,q.charge,q.fine,q.minimum].map(amount));
+    assert.equal(v.paid,undefined);
 }
 
 export async function verify(ctx,go){
@@ -117,9 +84,14 @@ export async function verify(ctx,go){
     const admin=await User.create({name:'Window Admin',username:'windowadmin',role:'Admin',password});
     const auth=await ctx.login(admin);
     await browser({...ctx,scenario:async device=>{
-        const settings=await device(auth,true);
-        const committees=await creation(settings,go,admin);
-        await settings.close();
+        // Current slot creation is tested in v21Review. Here we need already-active committees.
+        const start=currentPeriod(new Date())-2;
+        const committees=await Promise.all([5,15,20].map(dueDay=>Committee.create({
+            name:'Window '+dueDay,admin:admin._id,dueDay,duration:1,
+            startedAt:new Date(Date.UTC(Math.floor(start/12),start%12,dueDay)),
+            financeRevision:0,electorateVersion:0,openingCash:0,liabilities:0,
+            policies:[{from:start,rate:2,daily:10}]
+        })));
         for(const c of committees){
             const day=c.dueDay;
             if(before && day!==20)continue;
@@ -133,17 +105,25 @@ export async function verify(ctx,go){
                     const {period,minimum,principal}=bill;
                     await ctx.api(scoped,'deposits',{operationId:randomUUID(),member:member.id,day:bill.day,period,minimum,principal,actual:minimum});
                     await page.cmd('Page.reload');
-                    await page.wait('document.querySelector(".next-installment [role=status]")','paid');
+                    await page.wait('document.querySelector(".login-card input[name=pin]")','reload lock');
+                    await page.evaluate('document.querySelector("input[name=pin]").focus()');
+                    await page.cmd('Input.insertText',{text:'493681'});
+                    await page.evaluate('document.querySelector(".login-card form").requestSubmit()');
+                    await page.wait('document.querySelector(".next-installment")','paid');
                 }
                 const data=(await ctx.api(session,'summary')).dashboard.member;
                 assert.equal(data.status==='Paid',paid);
-                assert.equal(data.payable,paid?'0.00':data.nextInstallment.minimum);
+                assert.equal(data.payable,data.nextInstallment.minimum);
                 for(const mode of ['both','en']){
                     await page.wait('document.querySelector(".next-installment")','card ready');
+                    await go(page,'/settings');
+                    await page.wait('document.querySelector("select[aria-label=Language]")','language');
                     await page.evaluate(`(()=>{const s=document.querySelector('select[aria-label=Language]');s.value='${mode}';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+                    await go(page,'/');
+                    await page.wait('document.querySelector(".next-installment button")','dashboard');
                     for(const width of widths){
                         await page.cmd('Emulation.setDeviceMetricsOverride',{width,height:940,deviceScaleFactor:1,mobile:width<700});
-                        for(const open of [true,false]){
+                        for(const open of [false,true]){
                             await capture(page,data,day,paid,mode,width,open);
                             await page.evaluate('document.querySelector(".next-installment button").click()');
                         }

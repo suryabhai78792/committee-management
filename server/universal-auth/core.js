@@ -1,7 +1,7 @@
 import {randomBytes,createHash} from 'node:crypto';
 
 export const policy=Object.freeze({access:900,idle:90*86400000,absolute:365*86400000,
-    reset:900000,verification:86400000,attempts:3,foreground:300000,background:60000});
+    reset:900000,verification:86400000,attempts:3});
 export const digest=s=>createHash('sha256').update(s).digest('hex');
 export const secret=()=>randomBytes(32).toString('base64url');
 export const passwordOK=(s,repeat)=>typeof s==='string'&&s===repeat&&s.trim().length>=10&&Buffer.byteLength(s)<=72;

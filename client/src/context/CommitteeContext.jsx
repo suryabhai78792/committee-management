@@ -15,7 +15,7 @@ export function CommitteeProvider({children}) {
 }
 
 export function PendingHome(){
-    return <main className="app-shell" aria-busy="true"><header className="topbar"><h1>Home</h1></header></main>;
+    return <main className="login-wrap" aria-busy="true"><p role="status">Opening your committee…</p></main>;
 }
 
 function Selection({hint,children}) {

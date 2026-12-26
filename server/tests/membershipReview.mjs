@@ -88,8 +88,14 @@ export async function verify(ctx){
         const browserMember=await ctx.enrollFixture(await api(null,'auth/login',{username:'member',role:'Member',password:next}),next); const p=await device(browserMember,true);
         const profile=async page=>{
             await page.evaluate('document.querySelector("button[aria-label=Profile]").click()');
-            await page.wait('document.querySelector(".profile-committee select")','profile');
-            return page.evaluate('document.querySelector(".profile-committee select").value');
+            await page.wait('document.querySelector(".profile-committee")','profile');
+            assert.equal(await page.evaluate('!!document.querySelector(".identity select,.universal-profile form")'),false);
+            const name=await page.evaluate('document.querySelector(".profile-committee").textContent');
+            await page.evaluate('[...document.querySelectorAll(".drawer-link")].find(b=>b.innerText.includes("Settings")).click()');
+            await page.wait('document.querySelector("select[aria-label=Committee]")','settings switch');
+            await page.evaluate('document.querySelector("select[aria-label=Committee]").closest("details").open=true');
+            assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").selectedOptions[0].textContent'),name);
+            return page.evaluate('document.querySelector("select[aria-label=Committee]").value');
         };
         assert.equal(await profile(p),scope);
         const sibling=await p.another();
@@ -98,10 +104,10 @@ export async function verify(ctx){
         assert.equal(await profile(other),scope);
         await p.cmd('Page.bringToFront');
         await p.wait('!document.hidden','visible');
-        await p.evaluate('(()=>{const s=document.querySelector(".profile-committee select");s.value="'+group.id+'";s.dispatchEvent(new Event("change",{bubbles:true}))})()');
-        await p.wait('document.querySelector("main.page .section-head")','legacy home');
+        await p.evaluate('(()=>{const s=document.querySelector("select[aria-label=Committee]");s.value="'+group.id+'";s.dispatchEvent(new Event("change",{bubbles:true}))})()');
+        await p.wait('document.querySelector("select[aria-label=Committee]")?.value==="'+group.id+'"','switched');
         assert.equal(await profile(p),group.id);
-        for(const page of [sibling,other])assert.equal(await page.evaluate('document.querySelector(".profile-committee select").value'),scope);
+        for(const page of [sibling,other])assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").value'),scope);
         await p.cmd('Page.navigate',{url:origin+'/settings'});
         await p.wait('document.querySelector("input[name=pin], .membership-requests summary")','settings or lock');
         if(await p.evaluate('document.body.innerText.includes("App locked")')){
@@ -129,7 +135,7 @@ export async function verify(ctx){
         await api(admin,'members/'+linked,{active:false},200,'PUT');
         await api(second,'summary',undefined,403);
         await api(first,'committee');
-        await other.wait('!document.querySelector(".profile-committee select")','revoked profile');
+        await other.wait('!document.querySelector("main.page") && ![...document.querySelectorAll("select[aria-label=Committee] option")].some(o=>o.value==="'+scope+'")','revoked committee removed');
     }});
     assert.ok(await User.exists({_id:linked,active:false}));
     assert.equal((await api(admin,'members')).capacity.used,2);
@@ -137,12 +143,6 @@ export async function verify(ctx){
     await api(admin,'membership/invite',{code,userId:member.id,name:'Recreate',installment:1},409);
     assert.equal(await ActivityLog.countDocuments({committee:scope,action:'membership.accepted'}),1);
     console.log('PASS shared Member independent tabs and devices, access revocation preserves local identities');
-    console.log('Waiting 65 seconds for security rate-limit window');
-    await new Promise(resolve=>setTimeout(resolve,65000));
-
-    console.log('Waiting 65 seconds for security rate-limit window');
-    await new Promise(resolve=>setTimeout(resolve,65000));
-
     console.log('Waiting 65 seconds for security rate-limit window');
     await new Promise(resolve=>setTimeout(resolve,65000));
 

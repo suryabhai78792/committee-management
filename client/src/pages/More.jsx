@@ -7,9 +7,34 @@ import MembershipRequests from '../components/MembershipRequests';
 import {AccountSecurity} from '../universal-auth/Security';
 import {IdentityRequests} from '../components/IdentityRequests';
 import {useCommittee} from '../context/CommitteeContext';
+import NameRequest from '../components/NameRequest';
 import {useAuth} from '../context/AuthContext';
 import{useEffect,useState}from'react';import api from'../services/api';import{Download,Settings,History}from'lucide-react';
-export function DownloadPage(){return <div className="card stack"><h2><Label en="Download records"/></h2><p><Label en="Export the financial records available to your account as a CSV file."/></p><a className="primary link-button" href={`${import.meta.env.VITE_API_URL||'http://localhost:5000/api'}/downloads/records`} onClick={e=>{e.preventDefault();api.get('/downloads/records',{responseType:'blob'}).then(r=>{const u=URL.createObjectURL(r.data),a=document.createElement('a');a.href=u;a.download='committee-records.csv';a.click();URL.revokeObjectURL(u)})}}> <Download size={18}/> <Label en="Download CSV"/></a></div>}
+import {useLanguage} from '../components/Language';
+import {workbook,pdfReport} from '../services/reportFiles';
+import {useRef} from 'react';
+export function DownloadPage(){
+  const {mode}=useLanguage(),{id}=useCommittee();
+  const [busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
+  const root=useRef(null);
+  async function save(ext){
+    setBusy(true);setFailed(false);
+    try{
+      const {data}=await api.get('/downloads/records',{headers:{'X-Committee-Id':id}});
+      const file=ext==='xlsx'?workbook(data.records,mode):await pdfReport(data.records,mode);
+      if(!root.current||api.defaults.headers.common['X-Committee-Id']!==id)return;
+      const url=URL.createObjectURL(file),link=document.createElement('a');
+      link.href=url;link.download='committee-records.'+ext;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setFailed(true)}finally{setBusy(false)}
+  }
+  return <div ref={root} className="card stack"><h2>Download records</h2>
+    {['xlsx','pdf'].map(ext=><button className="primary" key={ext} disabled={busy} onClick={()=>save(ext)}>
+      <Download size={18}/>{ext==='xlsx'?'Excel Report (.xlsx)':'PDF Report (.pdf)'}</button>)}
+    {failed&&<p role="alert">Download failed. Check access and try again.</p>}
+  </div>
+}
+
 
 export function CreateCommittee({refresh,quota,list=[]}) {
   const [value,setValue] = useState('');
@@ -89,9 +114,12 @@ function CommitteeNotice(){
 
 export function SettingsPage(){
     const auth=useAuth();
+    const selection=useCommittee();
     if(!['Admin','Member'].includes(auth.user?.role))return null;
     return <div className="stack">
         <h2>Settings</h2>
+        <details className="card"><summary>Switch Committee</summary>{selection.picker}</details>
+        <div className="card"><NameRequest admin={auth.user.role==='Admin'}/></div>
         <AccountSecurity auth={auth} api={api}/>
         <IdentityRequests/>
         {auth.user.role==='Admin'?<AdminSettings/>:<>

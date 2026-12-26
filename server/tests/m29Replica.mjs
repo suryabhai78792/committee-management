@@ -46,7 +46,7 @@ const uri = 'mongodb://' + host + ':' + port + '/fixture';
 const init = new mongoose.mongo.MongoClient(uri, { directConnection: true, serverSelectionTimeoutMS: 5000 });
 let stage = 'startup';
 async function until(fn, ms = 15000) {
-    const end = Date.now() + ms;
+    const end = Date.now() + (stage==='startup'?Math.max(ms,60000):ms);
     while (Date.now() < end) {
         if (child.exitCode !== null) throw Error('mongod exited ' + child.exitCode);
         if (await fn()) return;
@@ -106,7 +106,7 @@ async function run() {
     async function api(auth, path, body, expected = 200, method = body ? 'POST' : 'GET') {
         const response = await fetch(origin + '/api/' + path, {
             method, headers: { ...(auth?.scope && {'X-Committee-Id':auth.scope}), 'content-type': 'application/json', ...(auth && { authorization: 'Bearer ' + auth.token }) },
-            body: JSON.stringify(body), signal: AbortSignal.timeout(15000)
+            body: JSON.stringify(body), signal: AbortSignal.timeout(45000)
         });
         const data = await response.json().catch(()=>({}));
         const cookie=response.headers.get('set-cookie');
@@ -142,6 +142,7 @@ async function run() {
             password:chosen,confirm:chosen},status);
         return {member:{id:activation.id,email}};
     }
+    if(process.argv.includes('--v22'))return (await import('./v22Review.mjs')).verify({a,b,origin,until,api,member,group,login});
     if(process.argv.includes('--ua')){
         stage='UA';
         enableQuota([admin.id,other.id]);

@@ -51,13 +51,19 @@ export async function verify(ctx){
         const sibling=await p.another();
         const click=(page,selector)=>page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
         const go=async(page,path,selector)=>{
-            await page.cmd('Page.navigate',{url:origin+path});
+            await page.evaluate('history.pushState(null,"",'+JSON.stringify(path)+');dispatchEvent(new PopStateEvent("popstate"));true');
             await page.wait('document.querySelector('+JSON.stringify(selector)+')',path);
         };
         const profile=async page=>{
-            await click(page,'button[aria-label=Profile]');
-            await page.wait('document.querySelector(".universal-profile")','profile');
-            return page.evaluate('document.querySelector(".profile-committee select")?.value');
+            await page.evaluate('document.querySelector("button[aria-label=Profile]").click()');
+            await page.wait('document.querySelector(".profile-committee")','profile');
+            assert.equal(await page.evaluate('!!document.querySelector(".identity select,.universal-profile form")'),false);
+            const name=await page.evaluate('document.querySelector(".profile-committee").textContent');
+            await page.evaluate('[...document.querySelectorAll(".drawer-link")].find(b=>b.innerText.includes("Settings")).click()');
+            await page.wait('document.querySelector("select[aria-label=Committee]")','settings switch');
+            await page.evaluate('document.querySelector("select[aria-label=Committee]").closest("details").open=true');
+            assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").selectedOptions[0].textContent'),name);
+            return page.evaluate('document.querySelector("select[aria-label=Committee]").value');
         };
         assert.equal(await profile(p),scope);
         assert.equal(await profile(sibling),scope);
@@ -65,11 +71,11 @@ export async function verify(ctx){
         assert.equal(await profile(other),scope);
         await p.cmd('Page.bringToFront');
         await p.wait('!document.hidden','switching tab visible');
-        await p.evaluate('(()=>{const s=document.querySelector(".profile-committee select");s.selectedIndex=2;s.dispatchEvent(new Event("change",{bubbles:true}))})()');
-        await p.wait('document.querySelector("main.page .section-head")','switched');
+        await p.evaluate('(()=>{const s=document.querySelector("select[aria-label=Committee]");s.selectedIndex=2;s.dispatchEvent(new Event("change",{bubbles:true}))})()');
+        await p.wait('document.querySelector("select[aria-label=Committee]")?.value==="'+committees[1]._id+'"','switched');
         assert.equal(await profile(p),committees[1]._id);
-        assert.equal(await other.evaluate('document.querySelector(".profile-committee select").value'),scope);
-        assert.equal(await sibling.evaluate('document.querySelector(".profile-committee select").value'),scope);
+        assert.equal(await other.evaluate('document.querySelector("select[aria-label=Committee]").value'),scope);
+        assert.equal(await sibling.evaluate('document.querySelector("select[aria-label=Committee]").value'),scope);
         await sibling.close();
         await p.cmd('Page.bringToFront');
         await go(p,'/settings','.resource-capacity');
@@ -106,6 +112,8 @@ export async function verify(ctx){
     }});
     // Only the disposable process advances its clock. Exercise the real transaction
     // after HTTP authorization has already been tested with the current clock.
+    // Allow the shared enrollment/renewal window to close before 15 activations.
+    await new Promise(resolve=>setTimeout(resolve,65000));
     for(const {_id,dueDay} of committees){
         const selectedCommittee=await Committee.findById(_id);
         const members=[];

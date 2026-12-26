@@ -54,7 +54,8 @@ export function deviceAuth({Session,account,disconnect,publicUser,key}){
             }
         }
         const fields={expiresAt:new Date(Math.min(+s.absoluteUntil,+now+policy.idle)),lastSeenAt:now};
-        if(unlocking)Object.assign(fields,{locked:false,failures:0,activeUntil:new Date(+now+policy.foreground)});
+        if(s.pinSet)fields.activeUntil=fields.expiresAt;
+        if(unlocking)Object.assign(fields,{locked:false,failures:0});
         const updated=await Session.findOneAndUpdate(guard,{$inc:{rotation:1},$set:fields},{new:true});
         return updated?issue(res,u,updated):reject();
     }
@@ -65,7 +66,7 @@ export function deviceAuth({Session,account,disconnect,publicUser,key}){
             return res.status(400).json({message:'Check your password and choose a less predictable six-digit PIN.'});
         const hash=await bcrypt.hash(pin,12);
         const updated=await Session.findOneAndUpdate({_id:s._id,revokedAt:null,generation:s.generation,locked:{$ne:true}},
-            {$set:{pinHash:hash,pinSet:true,enroll:false,failures:0,activeUntil:new Date(Date.now()+policy.foreground)},
+            {$set:{pinHash:hash,pinSet:true,enroll:false,failures:0,activeUntil:s.expiresAt},
              $inc:{generation:1,rotation:1}},{new:true});
         if(!updated)return res.sendStatus(401);
         return issue(res,req.user,updated);
@@ -74,9 +75,8 @@ export function deviceAuth({Session,account,disconnect,publicUser,key}){
         const s=req.session;
         if(!s.pinSet)return res.sendStatus(204);
         const lock=req.body?.state==='lock';
-        const until=new Date(Date.now()+(req.body?.state==='background'?policy.background:policy.foreground));
-        const change=lock?{$set:{locked:true},$inc:{generation:1}}:
-            req.body?.state==='background'?{$min:{activeUntil:until}}:{$set:{activeUntil:until}};
+        if(!lock)return res.sendStatus(204);
+        const change={$set:{locked:true},$inc:{generation:1}};
         const row=await Session.findOneAndUpdate({_id:s._id,generation:s.generation,revokedAt:null,
             locked:{$ne:true},activeUntil:{$gt:new Date()}},change);
         if(lock)await disconnect(req,s.sessionId);

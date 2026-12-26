@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useRef,useState,useLayoutEffect} from 'react';
 import {version} from '../../../universal-ui/dashboard.mjs';
 
 export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem}){
@@ -12,6 +12,34 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem}){
     const ad=campaigns[position];
     const item=items[current],slide=ad?{theme:open?ad.theme:ad.ribbon,alt:ad.title,details:ad.details}:ads[index];
     const count=item?items.length:ad?campaigns.length:ads.length;
+    const panel=useRef(null);
+    const color=item?'#5636a0':slide.theme==='piggy'?'#292355':'#3f237f';
+    useLayoutEffect(()=>{
+        const node=panel.current, shell=node.closest('.app-shell');
+        if(!shell)return;
+        const bar=shell.querySelector('.topbar');
+        const theme=document.querySelector('meta[name="theme-color"]');
+        const original=theme?.content;
+        function paint(){
+            const mobile=matchMedia('(max-width:767px)').matches;
+            const progress=mobile?Math.min(1,Math.max(0,-node.getBoundingClientRect().top/Math.max(1,node.offsetHeight-bar.offsetHeight))):1;
+            shell.style.setProperty('--collapse',String(progress));
+            if(theme)theme.content='#'+color.slice(1).match(/../g).map(hex=>{
+                const c=parseInt(hex,16);
+                return Math.round(c+(255-c)*progress).toString(16).padStart(2,'0');
+            }).join('');
+        }
+        const observer=new ResizeObserver(paint);
+        observer.observe(node);
+        addEventListener('scroll',paint,{passive:true});
+        paint();
+        return ()=>{
+            observer.disconnect();
+            removeEventListener('scroll',paint);
+            shell.style.removeProperty('--collapse');
+            if(theme)theme.content=original;
+        };
+    },[color]);
     function shift(step){
         if(item)choose(items[(current+step+count)%count].id);
         else if(ad)pick(campaigns[(position+step+count)%count].id);
@@ -32,11 +60,10 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem}){
         swiped.current=true;
         if(Math.max(Math.abs(x),Math.abs(y))<1.25*Math.min(Math.abs(x),Math.abs(y)))return;
         if(Math.abs(x)>Math.abs(y))shift(x<0?1:-1);
-        else expand(y>0);
     }
     function keys(e){
         if(e.target.closest('button,a') || e.altKey || e.ctrlKey || e.metaKey)return;
-        const action={ArrowLeft:()=>shift(-1),ArrowRight:()=>shift(1),ArrowUp:()=>expand(false),ArrowDown:()=>expand(true)}[e.key];
+        const action={ArrowLeft:()=>shift(-1),ArrowRight:()=>shift(1)}[e.key];
         if(action){e.preventDefault();action()}
     }
     function activate(){
@@ -44,14 +71,14 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem}){
         else if(!item && slide.details)window.location.assign(slide.details);
     }
     const title=item && renderTitle(item);
-    return <section className="dash-panel" data-ui-version={version} aria-label="Dashboard updates" data-open={open} onKeyDown={keys}>
+    return <section ref={panel} style={{'--slide-color':color}} className="dash-panel" data-ui-version={version} aria-label="Dashboard updates" data-open={open} onKeyDown={keys}>
         {item && open?<div className="dash-notice" tabIndex={0} role="group" aria-label="Notifications"
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+            aria-keyshortcuts="ArrowLeft ArrowRight"
             onPointerDown={begin} onPointerUp={end} onPointerCancel={()=>start.current=null}>
             <div aria-live="polite">{title}</div>
             {renderItem(item)}
         </div>:<div className="ad-face" tabIndex={0} role="group" aria-live="polite"
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+            aria-keyshortcuts="ArrowLeft ArrowRight"
             aria-label={!open?'Expand '+(item?'notification':slide.alt):slide.alt}
             onKeyDown={e=>{
                 if(e.key==='Enter' || e.key===' '){e.preventDefault();activate()}
@@ -62,9 +89,10 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem}){
                 activate();
             }}>
             {item?<span className="notice-mini">{title}</span>:<>
-                <Artwork slide={slide} open={open && !ad}/>
+                <span key={ad?.id??index} className="slide-enter"><Artwork slide={slide} open={open && !ad}/></span>
                 {ad && <span className="campaign-title">{ad.title}</span>}
             </>}
         </div>}
+        {!item&&count>1&&<span className="slide-dots" aria-hidden="true">{Array.from({length:count},(_,i)=><i key={i} className={i===(ad?position:index)?'selected':''}/>)}</span>}
     </section>;
 }

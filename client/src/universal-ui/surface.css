@@ -43,10 +43,17 @@
 .distribution tfoot{font-weight:700}
 .member-details .personal-total{color:#107552}
 @media(max-width:767px){
- .app-shell .topbar{padding-inline:6px}
+ /* Approved 1080 × 166 crop. Keep hit targets larger than the glyphs. */
+ .app-shell{--bar:clamp(49px,15.37vw,76px);--unit:calc(var(--bar) / 166)}
+ .app-shell .topbar{height:var(--bar);padding:0;border-bottom:1px solid #d1d5db}
+ .app-shell .topline{height:100%;display:grid;grid-template-columns:15.65% 73.15% 11.2%;gap:0;align-items:center}
+ .app-shell .topline button{display:grid;place-items:center;min-width:0;width:100%;height:100%;padding:0}
+ .app-shell .topline button:last-child svg{width:calc(68 * var(--unit));height:calc(68 * var(--unit));transform:translateX(-9%)}
  .topline .local-clock,.topline [aria-label=Profile] svg{display:none}
- .topline .msg-avatar{display:grid;width:30px;height:30px;font-size:12px}
- .topline .mobile-time{display:block;flex:1;min-width:0;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+ .topline .msg-avatar{display:grid;width:calc(101 * var(--unit));height:calc(101 * var(--unit));font-size:calc(40 * var(--unit))}
+ .topline .mobile-time{display:grid;grid-template-columns:52.4% 47.6%;align-items:center;min-width:0;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
+ .topline .mobile-time .date-label{font-size:calc(39 * var(--unit));color:#4b5563;font-weight:500;border-right:1px solid #e5e7eb;line-height:calc(57 * var(--unit));padding-right:4%}
+ .topline .mobile-time b{font-size:calc(49 * var(--unit));font-weight:700;color:#111827}
  .mobile-time>span{display:inline-block}
 }
 .summary-strip {flex-wrap:wrap;overflow-wrap:anywhere}

@@ -35,7 +35,7 @@ export default function Login() {
 
   return (
     <div className="login-wrap" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <div className="login-card"><form onSubmit={submit}>
+      <form className="login-card" onSubmit={submit}>
         <div className="brand-icon"><WalletCards size={30} /></div>
         <h1><Label en="Committee Management"/></h1>
         <p><Label en="Securely manage your committee finances"/></p>
@@ -46,7 +46,7 @@ export default function Login() {
               onClick={() => { setRole(name); setError(''); }}><Label en={name}/></button>
           ))}
         </div>
-        <label className="field"><span>User ID, username or email</span>
+        <label className="field"><span><Label en="Username / Email"/></span>
           <input required value={username} onChange={e => setUsername(e.target.value)}
             autoComplete="username" placeholder={text('Enter username or email','यूज़रनेम या ईमेल लिखें')} />
         </label>
@@ -56,8 +56,16 @@ export default function Login() {
         <button className="primary full" disabled={busy}>
           {busy ? <Label en="Signing in…"/> : <><LockKeyhole size={17} /> <Label en="Sign In"/></>}
         </button>
+        <a href="/forgot-password">Forgot Password?</a>
       </form>
-      <Forgot post={(url,data)=>api.post(url,data).then(r=>r.data)}/></div>
     </div>
   );
+}
+
+export function Recovery(){
+  return <main className="login-wrap"><section className="login-card stack">
+    <h1>Forgot Password</h1>
+    <Forgot post={(url,data)=>api.post(url,data).then(r=>r.data)}/>
+    <a href="/login">Return to sign in</a>
+  </section></main>
 }

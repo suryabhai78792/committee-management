@@ -31,9 +31,7 @@ const password=[['password','New password (10+ characters)'],['confirm','Confirm
 const current=['currentPassword','Current password'];
 export const PinSetup=({save,exists})=><SecurityForm title={exists?'Change M-PIN':'Create M-PIN'} submit={save}
     fields={[['password','Account password'],['pin','Six-digit M-PIN','pin'],['confirm','Confirm M-PIN','pin']]}/>;
-export const Forgot=({post})=><details><summary>Forgot password?</summary>
-    <SecurityForm title="Send recovery link" fields={[[ 'email','Verified email','email']]} submit={v=>post('/auth/forgot',v)}/>
-</details>;
+export const Forgot=({post})=><SecurityForm title="Send recovery link" fields={[[ 'email','Registered email','email']]} submit={v=>post('/auth/forgot',v)}/>;
 export function LinkAction({link,post,leave}){
     const [purpose,token]=link.split('.');
     const titles={reset:'Reset password',invite:'Activate account',verify:'Verify email',old:'Approve email change',next:'Verify new email'};

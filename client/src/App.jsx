@@ -24,7 +24,7 @@ import {
 
 import Layout from './components/Layout';
 
-import Login from './pages/Login';
+import Login,{Recovery} from './pages/Login';
 
 import Home from './pages/Home';
 
@@ -149,6 +149,7 @@ function Shell() {
             />
 
 
+            <Route path="/forgot-password" element={user?<Navigate to="/" replace/>:<Recovery/>}/>
             <Route path="/messages" element={<Guard><Messages /></Guard>} />
 
             <Route

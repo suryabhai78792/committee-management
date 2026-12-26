@@ -65,12 +65,9 @@ export function PersonalCards({data:m,admin=false}){
     return <>
         {!admin && <Card icon={Calendar} tone="blue next-installment" title={<Label hi="अगली किस्त" en="Next Installment"/>} value={amount(m.payable)}>
             {m.dueAt && <p className="payment-window"><time dateTime={m.dueAt}>{paymentWindow(m.dueAt)}</time></p>}
-            {m.nextInstallment && m.status==='Paid' && <p role="status"><Label en="Current month paid"/></p>}
             {m.nextInstallment
                 ? <FinancialCalculation bill={m.nextInstallment} embedded/>
-                : m.status==='Paid'
-                    ? <p role="status"><Label hi="इस महीने का भुगतान हो चुका है" en="Current month paid"/> · {amount(m.payable)}</p>
-                    : !m.settlement && <p className="muted"><Label hi="देय राशि का पूरा विवरण उपलब्ध नहीं है" en="Confirmed calculation details unavailable"/></p>}
+                : m.status!=='Paid' && !m.settlement && <p className="muted"><Label hi="देय राशि का पूरा विवरण उपलब्ध नहीं है" en="Confirmed calculation details unavailable"/></p>}
             {m.settlement && <p><Label en={m.settlement.status}/> · <Label hi="समायोजन" en="Offset"/> {amount(m.settlement.offset)} · <Label hi="कमी" en="Shortfall"/> {amount(m.settlement.shortfall)}</p>}
             {!m.dueAt && !m.settlement && <p className="muted"><Label hi="देय माह, तिथि और बकाया स्थिति की पुष्टि बाकी है।" en="Due month, date and overdue status await a confirmed schedule."/></p>}
         </Card>}
