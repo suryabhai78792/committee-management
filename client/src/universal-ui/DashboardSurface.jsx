@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,useLayoutEffect} from 'react';
+import {statusSession} from './nativeBridge.js';
 import {version} from '../../../universal-ui/dashboard.mjs';
 
 export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rotationMs=8000}){
@@ -14,6 +15,12 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
     const item=items[current],slide=ad?{theme:ad.theme,alt:ad.title,details:ad.details}:ads[index];
     const count=item?items.length:ad?campaigns.length:ads.length;
     const panel=useRef(null);
+    const bars=useRef(null);
+    useLayoutEffect(()=>{
+        const session=statusSession();
+        bars.current=session;
+        return ()=>session.restore();
+    },[]);
     const color=item?'#5636a0':['piggy','ledger'].includes(slide.theme)?'#064550':'#302369';
     useLayoutEffect(()=>{
         const node=panel.current, shell=node.closest('.app-shell');
@@ -21,32 +28,44 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
         const bar=shell.querySelector('.topbar');
         const theme=document.querySelector('meta[name="theme-color"]');
         const original=theme?.content;
+        const media=matchMedia('(max-width:767px)');
+        const status=bars.current;
+        let range,origin,last,previousTint,previousProgress;
+        const channels=color.slice(1).match(/../g).map(hex=>parseInt(hex,16));
         function paint(){
-            const mobile=matchMedia('(max-width:767px)').matches;
-            // Native scroll already includes drag and momentum. Never add pointer deltas.
-            const box=node.getBoundingClientRect();
-            const range=Math.max(1,box.height-bar.getBoundingClientRect().height);
-            const displacement=Math.min(range,Math.max(0,-box.top));
-            const progress=mobile?displacement/range:1;
-            // The panel has already travelled -d in normal flow. Cancel half once.
-            node.style.setProperty('--parallax',mobile?displacement/2+'px':'0px');
-            shell.style.setProperty('--collapse',String(progress));
-            if(theme)theme.content='#'+color.slice(1).match(/../g).map(hex=>{
-                const c=parseInt(hex,16);
-                // The artwork fades onto white underneath the translucent white bar.
-                const tint=1-(item?1:.94)*(1-progress)**2;
-                return Math.round(c+(255-c)*tint).toString(16).padStart(2,'0');
-            }).join('');
+            const distance=media.matches?Math.min(range,Math.max(0,scrollY-origin)):range;
+            if(distance===last)return;
+            last=distance;
+            node.style.setProperty('--parallax',distance/2+'px');
+            const p=Math.max(0,2*distance/range-1);
+            if(p!==previousProgress){
+                previousProgress=p;
+                bar.style.setProperty('--collapse',String(p));
+                status.update(p);
+            }
+            // Browser chrome accepts opaque hints only. Keep writes off the native path.
+            const tint=Math.round(p*16)/16;
+            if(theme&&!status.native&&tint!==previousTint){
+                previousTint=tint;
+                theme.content='#'+channels.map(c=>Math.round(c+(255-c)*tint).toString(16).padStart(2,'0')).join('');
+            }
         }
-        const observer=new ResizeObserver(paint);
+        function measure(){
+            const box=node.getBoundingClientRect();
+            origin=box.top+scrollY;
+            range=Math.max(1,box.height-bar.getBoundingClientRect().height);
+            last=undefined;
+            paint();
+        }
+        const observer=new ResizeObserver(measure);
         observer.observe(node);
         observer.observe(bar);
         addEventListener('scroll',paint,{passive:true});
-        paint();
+        measure();
         return ()=>{
             observer.disconnect();
             removeEventListener('scroll',paint);
-            shell.style.removeProperty('--collapse');
+            bar.style.removeProperty('--collapse');
             if(theme)theme.content=original;
         };
     },[color]);
@@ -63,7 +82,7 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
             clearTimeout(timer);
             if(controller.signal.aborted||document.hidden||pressed||contacts||node.matches(':has(:focus-visible)'))return;
             timer=setTimeout(()=>{
-                if(node.getBoundingClientRect().top>=0)advance.current();
+                if(!scrollY && node.getBoundingClientRect().top>=0)advance.current();
                 schedule();
             },rotationMs);
         }
@@ -71,7 +90,10 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
         for(const event of ['touchstart','touchend','touchcancel'])window.addEventListener(event,touch,options);
         window.addEventListener('pointerdown',()=>{pressed=true;schedule()},options);
         for(const event of ['pointerup','pointercancel'])window.addEventListener(event,()=>{pressed=false;schedule()},options);
-        window.addEventListener('scroll',schedule,options);
+        if('onscrollend' in window){
+            window.addEventListener('scroll',()=>clearTimeout(timer),options);
+            window.addEventListener('scrollend',schedule,options);
+        }else window.addEventListener('scroll',schedule,options);
         document.addEventListener('visibilitychange',schedule,options);
         node.addEventListener('focusin',schedule,options);
         node.addEventListener('focusout',()=>queueMicrotask(schedule),options);

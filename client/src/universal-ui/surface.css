@@ -5,6 +5,9 @@
     --ui-gap:12px;
     --ui-safe:env(safe-area-inset-bottom,0px);
 }
+@media(min-width:768px){
+ .app-shell .topbar{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+}
 .app-shell .bottom-nav {height:calc(72px + var(--ui-safe))}
 .app-shell .bottom-nav a {flex:1;min-width:0;min-height:44px;gap:3px;text-align:center;color:#586078}
 .app-shell .bottom-nav a.active {color:var(--ui-accent)}

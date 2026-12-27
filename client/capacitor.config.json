@@ -1,0 +1,14 @@
+{
+  "appId": "com.committee.management.review",
+  "appName": "Committee Review",
+  "webDir": "dist-native",
+  "server": {
+    "url": "https://committee-review.onrender.com",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css", "style": "LIGHT", "hidden": false }
+  }
+}

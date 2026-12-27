@@ -42,7 +42,7 @@
 }
 .cream.wide{--sub-width:32%}
 .cream :is(.sub,.value){min-width:0;font-variant-numeric:tabular-nums}
-.metric-calculation .bill-row{padding-inline:calc(var(--card-padding) + var(--card-content-inline))}
+.embedded-calculation .cream .bill-row{padding-inline:calc(var(--card-padding) + var(--card-content-inline,0px))}
 .metric-calculation .bill-row :is(.sub,.value){font-weight:700}
 .metric-calculation .cream:not([data-calculation="today"]) .dual{color:#82899a}
 .payment .field input,.payment .field select{width:100%;min-width:0}

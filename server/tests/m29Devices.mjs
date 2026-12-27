@@ -33,8 +33,19 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
         let serial = 0;
         let exceptions=0;
         const pending = new Map();
+        let performanceTrace;
         ws.onmessage = event => {
             const data = JSON.parse(event.data);
+            if(performanceTrace && data.method==='Tracing.dataCollected'){
+                for(const e of data.params.value){
+                    if(e.name==='EventDispatch' && e.args?.data?.type==='scroll'){
+                        performanceTrace.scrollUs.push(e.dur||0);
+                    }else if(['Paint','CompositeLayers','Layerize','DroppedFrame','DrawFrame'].includes(e.name)){
+                        performanceTrace[e.name]++;
+                    }
+                }
+            }
+            if(data.method==='Tracing.tracingComplete' && performanceTrace)performanceTrace.complete=true;
             if(data.method==='Runtime.exceptionThrown'||(data.method==='Runtime.consoleAPICalled'&&data.params.type==='error'))exceptions++;
             pending.get(data.id)?.(data);
         };
@@ -72,6 +83,24 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
             };
             await cmd('Network.enable');
             await cmd('Page.enable');
+            if(process.argv.includes('--scroll-profile')){
+                await cmd('Page.addScriptToEvaluateOnNewDocument',{source:`
+                    window.commits=0;
+                    window.__REACT_DEVTOOLS_GLOBAL_HOOK__={
+                        supportsFiber:true,inject:()=>1,onCommitFiberRoot:()=>window.commits++,
+                        onCommitFiberUnmount(){},onPostCommitFiberRoot(){}
+                    };`});
+            }
+            async function profile(begin){
+                if(begin){
+                    performanceTrace={Paint:0,CompositeLayers:0,Layerize:0,DroppedFrame:0,DrawFrame:0,scrollUs:[]};
+                    await call('Tracing.start',{categories:'devtools.timeline,disabled-by-default-devtools.timeline.frame',transferMode:'ReportEvents'});
+                    return;
+                }
+                await call('Tracing.end');
+                await until(()=>performanceTrace.complete);
+                return performanceTrace;
+            }
             if(process.argv.includes('--preview'))await cmd('Runtime.enable');
             await cmd('Emulation.setDeviceMetricsOverride', mobile ?
                 { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } :
@@ -121,7 +150,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                 await crashed;
                 return launch(null,mobile,profile);
             }
-            return { cmd, evaluate, wait, write, network, restart, close, crash, exceptions:()=>exceptions, another: () => tab(false) };
+            return { cmd, evaluate, wait, write, network, restart, close, crash, profile, exceptions:()=>exceptions, another: () => tab(false) };
         }
         return tab(true);
     }

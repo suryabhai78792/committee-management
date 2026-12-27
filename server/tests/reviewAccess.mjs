@@ -52,11 +52,12 @@ test('isolated review listener',async t=>{
     assert.equal((await get(poll,{cookie,origin})).status,200);
   });
   const id=random().slice(0,24), group=random().slice(0,24), foreign=random().slice(0,24);
-  let role='Member', revoked=false;
+  let role='Member', revoked=false, pinSet=false;
   const headers=(committee=group,ttl=60)=>({cookie,origin,'X-Committee-Id':committee,
     authorization:'Bearer '+jwt.sign({id,sid:'test',role},config.JWT_SECRET,{expiresIn:ttl})});
   t.mock.method(Session,'findOne',q=>!revoked && q.user===id && q.sessionId==='test' &&
-    q.revokedAt===null && q.expiresAt.$gt instanceof Date ? {} : null);
+    q.revokedAt===null && q.expiresAt.$gt instanceof Date ?
+      {pinSet,activeUntil:new Date(Date.now()+60000)} : null);
   t.mock.method(User,'findById',()=>({_id:id,role,active:true,committee:group}));
   t.mock.method(Committee,'findById',v=>v===group?{_id:group}:null);
   t.mock.method(Committee,'findOne',q=>q.admin===id && q._id===group?{_id:group}:null);
@@ -64,6 +65,8 @@ test('isolated review listener',async t=>{
     const status=async h=>(await get('/api/members',h)).status;
     assert.equal(await status({cookie}),401);
     assert.equal(await status(headers(group,-1)),401);
+    assert.equal(await status(headers()),401);
+    pinSet=true;
     assert.equal(await status(headers()),403);
     assert.equal(await status(headers(foreign)),403);
     const old=headers();
@@ -72,7 +75,10 @@ test('isolated review listener',async t=>{
     assert.equal(await status(headers(foreign)),403);
     t.mock.method(User,'find',q=>{
       assert.deepEqual(q,{role:'Member',committee:group});
-      return {sort:()=>[]};
+      return {select(fields){
+        assert.equal(fields,'+accountRef +sharedLogin');
+        return {sort:()=>[]};
+      }};
     });
     const valid=headers();
     assert.equal(await status(valid),200);

@@ -44,26 +44,16 @@
  .app-shell:has(.dash-panel) .mobile-time{opacity:var(--collapse,0)}
  .page>.dash-panel[data-open=true]{
     margin-top:calc(-1 * var(--bar));height:calc(var(--bar) + clamp(202px,48vw,250px));
-    border-radius:0;background:white;overflow:visible;z-index:0
+    border-radius:0;background:var(--slide-color);overflow:hidden;z-index:0
  }
- .dash-panel :is(.dash-notice,.ad-face,.slide-dots){opacity:calc(1 - var(--collapse,0));transition:none}
- .dash-panel .ad-face{transform:translateY(var(--parallax,0px));clip-path:inset(0 0 var(--parallax,0px))}
- /* Feather the header reveal into the same picture at the moving clip edge. */
- .dash-panel .ad-face::before{
-    content:"";position:absolute;inset:calc(var(--bar) + var(--parallax,0px)) 0 auto;
-    height:38px;pointer-events:none;z-index:1;
-    background:linear-gradient(rgb(255 255 255 / calc(var(--collapse,0) * (1 - var(--collapse,0)))),transparent)
+ .dash-panel .ad-face,.dash-panel .slide-dots{
+    transform:translate3d(var(--x,0px),var(--parallax,0px),0);will-change:transform
  }
- .dash-panel .slide-dots{transform:translate(-50%,var(--parallax,0px))}
- /* The dashboard edge travels with the document and covers the slower painting. */
- .page>.dash-panel::after{
-    content:"";position:absolute;top:100%;left:0;width:100%;height:50%;z-index:1;
-    background:#f7f7fb;pointer-events:none
- }
+ .dash-panel .slide-dots{--x:-50%}
  .page:has(>.dash-panel)>:not(.dash-panel){z-index:1}
  .dash-panel .dash-notice{padding-top:var(--bar)}
- .dash-panel .ad-motion{top:var(--bar);clip-path:inset(var(--parallax,0px) 0 0)}
- .dash-panel .campaign-title{top:calc(var(--bar) + var(--parallax,0px))}
+ .dash-panel .ad-motion{top:var(--bar)}
+ .dash-panel .campaign-title{top:var(--bar)}
 }
 
 .notice-actions{display:flex;align-items:center;gap:16px}

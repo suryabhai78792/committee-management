@@ -81,7 +81,11 @@ export async function verify(ctx){
                         white:rgb(css('.topbar').backgroundColor),avatar:css('.topline .msg-avatar').backgroundColor,
                         borders:[css('.topbar').borderTopWidth,css('.topbar').borderBottomWidth,css('.date-label').borderRightWidth],
                         dashboard:el('.page>.stack').getBoundingClientRect().top,
-                        cover:getComputedStyle(panel,'::after').zIndex,
+                        cover:css('.dash-panel').overflow,
+                        bounds:[bar,panel,el('.ad-face')].map(node=>{
+                            const {top,left,right,bottom}=node.getBoundingClientRect();
+                            return [top,left,right,bottom];
+                        }),
                         layers:[css('.dash-panel').zIndex,css('.page>.stack').zIndex],
                         edges:['.app-shell','.topbar','.topline','.dash-panel','.ad-face'].map(s=>{
                             const c=css(s);return [s,c.borderTopWidth,c.borderBottomWidth,c.boxShadow,c.outlineWidth]
@@ -97,15 +101,20 @@ export async function verify(ctx){
                 assert.equal(base.artTop,0);
                 assert.ok(base.motion>=base.bar-.1);
                 function verifySample(sample){
-                    const p=Math.min(1,sample.y/sample.distance);
+                    const p=Math.min(1,Math.max(0,2*sample.y/sample.distance-1));
                     for(const [node,...edges] of sample.edges)assert.deepEqual(edges,['0px','0px','none','0px'],node+' '+JSON.stringify(edges));
                     assert.ok(sample.pseudo&&sample.promo,'pseudo '+sample.pseudo+' artwork '+sample.promo);
                     assert.deepEqual(sample.layers,['0','1']);
-                    assert.equal(sample.cover,'1');
+                    assert.equal(sample.cover,'hidden');
+                    assert.deepEqual(sample.bounds[0].slice(0,3),[0,0,width]);
+                    if(p<1)for(const [top,left,right,bottom] of sample.bounds.slice(1)){
+                        assert.ok(top<=0&&left===0&&right===width&&bottom>=sample.bar-.01);
+                    }
+                    if(p>0)assert.deepEqual(sample.white.slice(0,3),[255,255,255]);
                     const dy=base.dashboard-sample.dashboard;
                     assert.ok(Math.abs(dy-sample.y)<.05);
                     if(dy<=sample.distance+.01)assert.ok(Math.abs(base.artTop-sample.artTop-dy/2)<.05,JSON.stringify(sample));
-                    assert.ok(Math.abs(sample.progress-p)<.002&&Math.abs(sample.art-1+p)<.002,JSON.stringify(sample));
+                    assert.ok(Math.abs(sample.progress-p)<.002&&Math.abs(sample.art-1)<.002,JSON.stringify(sample));
                     assert.ok(Math.abs(sample.white[3]-255*p)<2);
                     assert.equal(sample.avatar,base.avatar);
                     sample.base.forEach((v,i)=>assert.ok(Math.abs(sample.bell[i]-(255+(v-255)*p))<=1,JSON.stringify(sample)));
@@ -118,17 +127,40 @@ export async function verify(ctx){
                     assert.equal(base.artTop-sample.artTop,offset/2);
                     samples.push(sample);
                 }
-                for(const pct of [0,.25,.5,.75,1,.75,.5,.25,0]){
+                for(const pct of [0,.25,.5,.6,.75,.9,1,.9,.75,.6,.5,.25,0]){
                     await scroll(Math.ceil(base.distance*pct));
                     const sample=await frame();
                     verifySample(sample);samples.push(sample);
-                    if(width===390&&samples.length<=9){
+                    if(width===390&&samples.length<=11){
                         const shot=await page.cmd('Page.captureScreenshot',{clip:{x:0,y:sample.y,width,height:360,scale:1}});
                         writeFileSync(out('overlay-'+auth.user.role+'-'+pct*100+'.png'),Buffer.from(shot.data,'base64'));
                     }
                 }
                 writeFileSync(out('frames-'+auth.user.role+'-'+width+'.json'),JSON.stringify(samples));
                 if(width===390){
+                    await page.cmd('Performance.enable');
+                    const counters=async()=>Object.fromEntries((await page.cmd('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
+                    const profiling=process.argv.includes('--scroll-profile');
+                    if(profiling)await page.profile(true);
+                    const before=await counters();
+                    const timing=await page.evaluate(`new Promise(done=>{
+                        const frames=[],long=[],start=performance.now(),initial=window.commits;
+                        const observer=new PerformanceObserver(list=>long.push(...list.getEntries().map(e=>e.duration)));
+                        observer.observe({entryTypes:['longtask']});
+                        function step(t){
+                            frames.push(t);
+                            scrollTo(0,Math.round(101*(1-Math.cos(frames.length*Math.PI/24))));
+                            if(frames.length<144)return requestAnimationFrame(step);
+                            observer.disconnect();
+                            done({frames,long,initial,commits:window.commits-initial,elapsed:performance.now()-start});
+                        }
+                        requestAnimationFrame(step);
+                    })`);
+                    const after=await counters();
+                    if(profiling)timing.trace=await page.profile(false);
+                    for(const key of ['LayoutCount','RecalcStyleCount','ScriptDuration','TaskDuration','LayoutDuration'])
+                        timing[key]=after[key]-before[key];
+                    writeFileSync(out('performance-'+auth.user.role+'.json'),JSON.stringify(timing));
                     const drag=(type,y)=>page.cmd('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:164,y}]:[]});
                     await drag('touchStart',215);
                     for(const y of [195,165,140,115]){
@@ -167,7 +199,7 @@ export async function verify(ctx){
                     const trace=await page.evaluate('window.trace');
                     writeFileSync(out('momentum-'+auth.user.role+'.json'),JSON.stringify(trace));
                     for(const [y,,opacity,top,dashboard] of trace){
-                        assert.ok(Math.abs(Math.min(1,y/base.distance)-opacity)<.003);
+                        assert.ok(Math.abs(Math.min(1,Math.max(0,2*y/base.distance-1))-opacity)<.003);
                         if(y<=base.distance)assert.ok(Math.abs((base.dashboard-dashboard)/2+top)<.05);
                     }
                     console.log('Post-release scroll samples',trace.filter(row=>row[1]).length);
@@ -194,7 +226,7 @@ export async function verify(ctx){
                 const changed=await read();
                 assert.notEqual(first.ad,changed.ad);
                 assert.notEqual(first.theme,changed.theme);
-                await scroll(90);
+                await scroll(150);
                 const mid=await read();
                 assert.ok(mid.opacity>0&&mid.opacity<1);
                 await scroll(250);
