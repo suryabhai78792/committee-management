@@ -37,19 +37,31 @@
 .campaign-title{position:absolute;top:7%;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;padding:4px 12px;border-radius:12px;background:#291551db;font-weight:700;overflow-wrap:anywhere}
 @media(max-width:767px){
  .app-shell:has(.dash-panel){margin:0;border-radius:0;min-height:calc(100svh + 260px)}
- .app-shell:has(.dash-panel) .topbar{border-radius:0;background:rgb(255 255 255 / var(--collapse,0));transition:none}
+ .app-shell:has(.dash-panel) .topbar{border-radius:0;background:transparent;transition:none;isolation:isolate}
+ .app-shell:has(.dash-panel) .dashboard-white{
+    position:absolute;inset:0;z-index:-1;pointer-events:none;background:white
+ }
+ .app-shell:has(.dash-panel) .topline{background:transparent}
  .app-shell:has(.dash-panel) .topline button:last-child svg{
     color:color-mix(in srgb,currentColor calc(100% * var(--collapse,0)),white);transition:none
  }
- .app-shell:has(.dash-panel) .mobile-time{opacity:var(--collapse,0)}
+ .app-shell:has(.dash-panel) :is(.mobile-time,.dashboard-white){opacity:var(--collapse,1);transition:none;will-change:opacity}
  .page>.dash-panel[data-open=true]{
     margin-top:calc(-1 * var(--bar));height:calc(var(--bar) + clamp(202px,48vw,250px));
     border-radius:0;background:var(--slide-color);overflow:hidden;z-index:0
  }
  .dash-panel .ad-face,.dash-panel .slide-dots{
-    transform:translate3d(var(--x,0px),var(--parallax,0px),0);will-change:transform
+    will-change:translate
  }
- .dash-panel .slide-dots{--x:-50%}
+ /* Keep vertical movement on the root scroll timeline, independent of slide entry. */
+ @supports (animation-timeline:scroll(root)) and (animation-range:0px 202px){
+    .dash-panel .ad-face,.dash-panel .slide-dots{
+        animation:ad-travel linear both;
+        animation-timeline:scroll(root);
+        animation-range:var(--origin) calc(var(--origin) + var(--travel))
+    }
+    @keyframes ad-travel{from{translate:0 0}to{translate:0 calc(var(--travel) / 2)}}
+ }
  .page:has(>.dash-panel)>:not(.dash-panel){z-index:1}
  .dash-panel .dash-notice{padding-top:var(--bar)}
  .dash-panel .ad-motion{top:var(--bar)}

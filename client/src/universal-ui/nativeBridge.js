@@ -3,12 +3,15 @@ let adapter;
 export function configureNative({Capacitor,SystemBars,SystemBarType,App}){
     if(Capacitor.getPlatform()==='android'){
         adapter={Capacitor,SystemBars,SystemBarType,App,style:'LIGHT'};
+        if(Capacitor.isPluginAvailable('ReviewStatusBar')){
+            adapter.icons=Capacitor.registerPlugin('ReviewStatusBar');
+        }
     }
 }
 export function capabilities(host=adapter){
     return {
         platform:host?.Capacitor.getPlatform()??'web',
-        bars:!!host?.Capacitor.isPluginAvailable('SystemBars'),
+        bars:!!host?.icons||!!host?.Capacitor.isPluginAvailable('SystemBars'),
         lifecycle:!!host?.Capacitor.isPluginAvailable('App'),
         edgeToEdge:!!host
     };
@@ -30,9 +33,13 @@ export function statusSession(host=adapter){
     let current,closed=false;
     function set(style){
         host.style=style;
-        void host.SystemBars.setStyle({bar:host.SystemBarType.StatusBar,style}).catch(()=>{});
+        const request=host.icons
+            ?host.icons.setIcons({darkIcons:style==='LIGHT'})
+            :host.SystemBars.setStyle({bar:host.SystemBarType.StatusBar,style});
+        void request.catch(()=>console.warn('Android status bar command failed'));
     }
-    const stop=subscribeActivity(active=>{if(active&&current&&!closed)set(current)},host);
+    // The review plugin checks the window itself on resume and configuration changes.
+    const stop=host.icons?()=>{}:subscribeActivity(active=>{if(active&&current&&!closed)set(current)},host);
     return {native,
         update(p){
             if(closed)return;

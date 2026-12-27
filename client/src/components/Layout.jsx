@@ -79,6 +79,7 @@ export default function Layout() {
  async function signout(){await logout();nav('/login')}
  return <div className="app-shell">
    <header className="topbar">
+     <span className="dashboard-white" aria-hidden="true"/>
      <div className="topline">
        <strong className="desktop-title">Committee Management</strong>
        <span className="desktop-status">{ready?'Online':'Offline'} <CalendarDays size={16}/></span>

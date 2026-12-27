@@ -30,14 +30,17 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
         const original=theme?.content;
         const media=matchMedia('(max-width:767px)');
         const status=bars.current;
-        let range,origin,last,previousTint,previousProgress;
+        const layers=node.querySelectorAll('.ad-face,.slide-dots');
+        const timeline=CSS.supports('animation-timeline:scroll(root)')&&CSS.supports('animation-range:0px 202px');
+        let range,origin,last,previousTint,previousProgress,scheduled;
         const channels=color.slice(1).match(/../g).map(hex=>parseInt(hex,16));
         function paint(){
             const distance=media.matches?Math.min(range,Math.max(0,scrollY-origin)):range;
             if(distance===last)return;
             last=distance;
-            node.style.setProperty('--parallax',distance/2+'px');
-            const p=Math.max(0,2*distance/range-1);
+            if(!timeline)for(const layer of layers)layer.style.transform=media.matches
+                ?'translate3d('+(layer.matches('.slide-dots')?'-50%':'0')+','+distance/2+'px,0)':'';
+            const p=range&&layers.length?Math.max(0,2*distance/range-1):1;
             if(p!==previousProgress){
                 previousProgress=p;
                 bar.style.setProperty('--collapse',String(p));
@@ -53,22 +56,33 @@ export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rota
         function measure(){
             const box=node.getBoundingClientRect();
             origin=box.top+scrollY;
-            range=Math.max(1,box.height-bar.getBoundingClientRect().height);
+            range=Math.max(0,box.height-bar.getBoundingClientRect().height);
+            if(timeline){
+                node.style.setProperty('--travel',range+'px');
+                node.style.setProperty('--origin',origin+'px');
+            }
             last=undefined;
             paint();
         }
         const observer=new ResizeObserver(measure);
         observer.observe(node);
         observer.observe(bar);
-        addEventListener('scroll',paint,{passive:true});
+        function schedule(){
+            if(!scheduled)scheduled=requestAnimationFrame(()=>{scheduled=0;paint()});
+        }
+        addEventListener('scroll',schedule,{passive:true});
+        media.addEventListener('change',measure);
         measure();
         return ()=>{
             observer.disconnect();
-            removeEventListener('scroll',paint);
+            removeEventListener('scroll',schedule);
+            media.removeEventListener('change',measure);
+            cancelAnimationFrame(scheduled);
+            if(!timeline)for(const layer of layers)layer.style.removeProperty('transform');
             bar.style.removeProperty('--collapse');
             if(theme)theme.content=original;
         };
-    },[color]);
+    },[color,count>1]);
     // Rotation is separate from rendering scroll progress. A held finger,
     // momentum, keyboard interaction or a hidden page defers the whole interval.
     const advance=useRef(null);

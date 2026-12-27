@@ -78,7 +78,11 @@ export async function verify(ctx){
                     const distance=panel.getBoundingClientRect().height-bar.getBoundingClientRect().height;
                     return {distance,y:scrollY,progress:+css('.mobile-time').opacity,art:+css('.ad-face').opacity,
                         bell:rgb(css('.topline button:last-child svg').color),base:rgb(css('.topline button:last-child').color),
-                        white:rgb(css('.topbar').backgroundColor),avatar:css('.topline .msg-avatar').backgroundColor,
+                        white:rgb(css('.dashboard-white').backgroundColor).map((v,i)=>i===3?v*css('.dashboard-white').opacity:v),
+                        avatar:css('.topline .msg-avatar').backgroundColor,
+                        avatarY:el('.topline .msg-avatar').getBoundingClientRect().top,
+                        clear:['.topline','.topbar'].every(s=>rgb(css(s).backgroundColor)[3]===0),
+                        clock:['.date-label','.mobile-time b'].every(s=>el(s).closest('.mobile-time')&&css(s).opacity==='1'),
                         borders:[css('.topbar').borderTopWidth,css('.topbar').borderBottomWidth,css('.date-label').borderRightWidth],
                         dashboard:el('.page>.stack').getBoundingClientRect().top,
                         cover:css('.dash-panel').overflow,
@@ -101,6 +105,8 @@ export async function verify(ctx){
                 assert.equal(base.artTop,0);
                 assert.ok(base.motion>=base.bar-.1);
                 function verifySample(sample){
+                    assert.ok(sample.clear&&sample.clock);
+                    assert.equal(sample.avatarY,base.avatarY);
                     const p=Math.min(1,Math.max(0,2*sample.y/sample.distance-1));
                     for(const [node,...edges] of sample.edges)assert.deepEqual(edges,['0px','0px','none','0px'],node+' '+JSON.stringify(edges));
                     assert.ok(sample.pseudo&&sample.promo,'pseudo '+sample.pseudo+' artwork '+sample.promo);
@@ -131,12 +137,24 @@ export async function verify(ctx){
                     await scroll(Math.ceil(base.distance*pct));
                     const sample=await frame();
                     verifySample(sample);samples.push(sample);
-                    if(width===390&&samples.length<=11){
+                    if(samples.length<=11){
                         const shot=await page.cmd('Page.captureScreenshot',{clip:{x:0,y:sample.y,width,height:360,scale:1}});
-                        writeFileSync(out('overlay-'+auth.user.role+'-'+pct*100+'.png'),Buffer.from(shot.data,'base64'));
+                        writeFileSync(out('overlay-'+auth.user.role+'-'+width+'-'+pct*100+'.png'),Buffer.from(shot.data,'base64'));
                     }
                 }
                 writeFileSync(out('frames-'+auth.user.role+'-'+width+'.json'),JSON.stringify(samples));
+                if(width===320){
+                    const zero=await page.evaluate(`new Promise(done=>{
+                        const panel=document.querySelector('.dash-panel');
+                        panel.style.height='0px';
+                        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                            const opacity=getComputedStyle(document.querySelector('.mobile-time')).opacity;
+                            panel.style.removeProperty('height');
+                            requestAnimationFrame(()=>requestAnimationFrame(()=>done(opacity)));
+                        }));
+                    })`);
+                    assert.equal(zero,'1');
+                }
                 if(width===390){
                     await page.cmd('Performance.enable');
                     const counters=async()=>Object.fromEntries((await page.cmd('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
@@ -144,15 +162,16 @@ export async function verify(ctx){
                     if(profiling)await page.profile(true);
                     const before=await counters();
                     const timing=await page.evaluate(`new Promise(done=>{
-                        const frames=[],long=[],start=performance.now(),initial=window.commits;
+                        const frames=[],positions=[],long=[],start=performance.now(),initial=window.commits;
                         const observer=new PerformanceObserver(list=>long.push(...list.getEntries().map(e=>e.duration)));
                         observer.observe({entryTypes:['longtask']});
                         function step(t){
                             frames.push(t);
+                            positions.push([scrollY,document.querySelector('.ad-scene').getBoundingClientRect().top]);
                             scrollTo(0,Math.round(101*(1-Math.cos(frames.length*Math.PI/24))));
                             if(frames.length<144)return requestAnimationFrame(step);
                             observer.disconnect();
-                            done({frames,long,initial,commits:window.commits-initial,elapsed:performance.now()-start});
+                            done({frames,positions,long,initial,commits:window.commits-initial,elapsed:performance.now()-start});
                         }
                         requestAnimationFrame(step);
                     })`);
@@ -161,6 +180,7 @@ export async function verify(ctx){
                     for(const key of ['LayoutCount','RecalcStyleCount','ScriptDuration','TaskDuration','LayoutDuration'])
                         timing[key]=after[key]-before[key];
                     writeFileSync(out('performance-'+auth.user.role+'.json'),JSON.stringify(timing));
+                    for(const [y,top] of timing.positions)assert.ok(Math.abs(y/2+top)<.05,JSON.stringify({y,top}));
                     const drag=(type,y)=>page.cmd('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:164,y}]:[]});
                     await drag('touchStart',215);
                     for(const y of [195,165,140,115]){
@@ -180,11 +200,12 @@ export async function verify(ctx){
                     await scroll(0);
                     await page.evaluate(`window.trace=[];window.lifted=false;
                         window.addEventListener('touchend',()=>{window.lifted=true},{once:true});
-                        window.addEventListener('scroll',()=>{
+                        // Sample after scroll timeline updates, before each frame is painted.
+                        window.addEventListener('scroll',()=>requestAnimationFrame(()=>{
                             window.trace.push([scrollY,window.lifted,+getComputedStyle(document.querySelector('.mobile-time')).opacity,
                                 document.querySelector('.ad-scene').getBoundingClientRect().top,
                                 document.querySelector('.page>.stack').getBoundingClientRect().top]);
-                        },{passive:true});true`);
+                        }),{passive:true});true`);
                     // Give the compositor real finger timestamps even on a loaded test host.
                     const t=Date.now()/1000-.08;
                     for(const [i,y] of [226,206,176,141,106,0].entries()){

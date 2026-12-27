@@ -91,7 +91,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                         onCommitFiberUnmount(){},onPostCommitFiberRoot(){}
                     };`});
             }
-            async function profile(begin){
+            async function traceScroll(begin){
                 if(begin){
                     performanceTrace={Paint:0,CompositeLayers:0,Layerize:0,DroppedFrame:0,DrawFrame:0,scrollUs:[]};
                     await call('Tracing.start',{categories:'devtools.timeline,disabled-by-default-devtools.timeline.frame',transferMode:'ReportEvents'});
@@ -150,7 +150,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                 await crashed;
                 return launch(null,mobile,profile);
             }
-            return { cmd, evaluate, wait, write, network, restart, close, crash, profile, exceptions:()=>exceptions, another: () => tab(false) };
+            return { cmd, evaluate, wait, write, network, restart, close, crash, profile:traceScroll, exceptions:()=>exceptions, another: () => tab(false) };
         }
         return tab(true);
     }
