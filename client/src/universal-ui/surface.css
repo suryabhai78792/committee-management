@@ -69,6 +69,7 @@
     border:3px solid #ffda57;border-radius:6px;pointer-events:none
  }
  .app-shell .topbar{height:var(--bar);padding:var(--safe-top) 0 0}
+ .app-shell:not(:has(>.topbar)){padding-top:var(--safe-top)}
  .app-shell .topline{border-block:0;box-shadow:none}
  .app-shell .topbar::before,.app-shell .topbar::after,
  .app-shell .topline::before,.app-shell .topline::after{content:none}
@@ -94,14 +95,21 @@
 /* UIR13 V2.1 Universal Profile */
 .topline .mobile-time[data-platform="android"] {
     -webkit-text-size-adjust:100%;
+    text-size-adjust:100%;
+    --clock-gap:4px;
+}
+.topline .mobile-time[data-platform="android"] > * {
+    min-width:0;
+    box-sizing:border-box;
+    white-space:nowrap;
 }
 .topline .mobile-time[data-platform="android"] .date-label {
     text-align:right;
-    padding-right:4px;
+    padding-right:var(--clock-gap);
 }
 .topline .mobile-time[data-platform="android"] b {
     text-align:left;
-    padding-left:4px;
+    padding-left:var(--clock-gap);
 }
 .drawer.universal-profile {
     position:fixed;
@@ -130,10 +138,27 @@
     top:0;
     right:0;
 }
-.universal-profile .identity > .avatar {
-    width:88px;
-    height:88px;
-    font-size:28px;
+@media(max-width:767px){
+    .drawer.universal-profile {
+        width:100%;
+        margin:0;
+        padding-top:calc(env(safe-area-inset-top,0px) + 8px);
+    }
+    .universal-profile .drawer-top.identity {
+        padding-top:clamp(30px,8.5vw,48px);
+    }
+    .universal-profile .identity > .msg-avatar {
+        width:min(29vw,148px);
+        height:min(29vw,148px);
+        font-size:min(10vw,52px);
+        flex:none;
+    }
+    .universal-profile .identity > b {
+        font-size:min(6.233vw,32px);
+        font-weight:400;
+        line-height:1.2;
+        color:#111;
+    }
 }
 .universal-profile .profile-committee {
     display:flex;

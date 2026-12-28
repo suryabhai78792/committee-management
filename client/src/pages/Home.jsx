@@ -110,11 +110,13 @@ function ExpenseReport({data,query}){
     </div>;
 }
 
+export const isHomeReport=view=>['finance','loans','members','transactions','distribution','expenses'].includes(view);
+
 export default function Home(){
     const {user,sessionId}=useAuth();
     const [params]=useSearchParams();
     const view=params.get('report');
-    const report=['finance','loans','members','transactions','distribution','expenses'].includes(view);
+    const report=isHomeReport(view);
     const summary=usePage('/summary',{},!report || view==='expenses');
     const client=useQueryClient();
     const scope=useScope();

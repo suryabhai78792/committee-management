@@ -87,6 +87,10 @@ export async function verify(ctx){
     await browser({...ctx,scenario:async device=>{
         const browserMember=await ctx.enrollFixture(await api(null,'auth/login',{username:'member',role:'Member',password:next}),next); const p=await device(browserMember,true);
         const profile=async page=>{
+            if(await page.evaluate('location.pathname!=="/"')){
+                await page.evaluate('document.querySelector(".bottom-nav a").click()');
+                await page.wait('document.querySelector("button[aria-label=Profile]")','Home before Profile');
+            }
             await page.evaluate('document.querySelector("button[aria-label=Profile]").click()');
             await page.wait('document.querySelector(".profile-committee")','profile');
             assert.equal(await page.evaluate('!!document.querySelector(".identity select,.universal-profile form:not(details form)")'),false);

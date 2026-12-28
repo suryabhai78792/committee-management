@@ -22,6 +22,10 @@ export default function Members() {
   const text=useText();
 
   const people=usePage('/members');
+  const remaining=people.data?.capacity?.remaining;
+  const capacityError=people.isError||!Number.isInteger(remaining)
+    ?text('Member quota unavailable. Check again before adding.','सदस्य सीमा उपलब्ध नहीं है। जोड़ने से पहले दोबारा जाँचें।')
+    :remaining<=0?text('Member quota reached.','सदस्य सीमा पूरी हो गई है।'):'';
   const members=people.data?.members || [];
   const [form, setForm] = useState(blank);
   const [lookup,setLookup]=useState('idle');
@@ -58,6 +62,7 @@ export default function Members() {
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const submitting=useRef(false);
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -74,7 +79,8 @@ export default function Members() {
   // Save Member
   async function save(e) {
     e.preventDefault();
-    if (saving) return;
+    if (submitting.current||(!editing&&capacityError)) return;
+    submitting.current=true;
     setSaving(true);
     try{
       if(editing)await api.put('/members/'+editing,{monthlyInstallment:form.monthlyInstallment});
@@ -85,7 +91,7 @@ export default function Members() {
       closeForm();
       void people.refetch();
     }catch(e){setFormError(e.response?.data?.message||'Unable to save. Check the email service and capacity.')}
-    finally{setSaving(false)}
+    finally{submitting.current=false;setSaving(false)}
   }
 
   // Member Actions
@@ -150,7 +156,6 @@ export default function Members() {
 
         <button
           className="icon-button"
-          disabled={!people.data?.capacity?.remaining}
           onClick={() => {
             setNotice('');
             setForm(blank);
@@ -199,7 +204,7 @@ export default function Members() {
           <span className={
             m.active ? 'status' : 'status off'
           }>
-            <Label en={m.active ? 'Active' : 'Inactive'}/>
+            <Label hi={null} en={m.active ? 'Active' : 'Inactive'}/>
           </span>
 
           <div className="menu-holder">
@@ -259,10 +264,15 @@ export default function Members() {
 
         <Modal
           title={editing?'Edit monthly installment':'Add Member'}
-          close={()=>{if(!saving)closeForm()}}>
+          close={()=>{if(!submitting.current)closeForm()}}>
           <form className="stack" onSubmit={save}>
             {!editing&&<Field label="Mobile Number" type="tel" required value={form.mobile} disabled={saving}
               onChange={e=>{setLookup('idle');setForm({...blank,mobile:e.target.value})}}/>}
+            {!editing&&capacityError&&<div role="status">{capacityError}{' '}
+              <button type="button" disabled={people.isFetching} onClick={()=>void people.refetch()}>
+                <Label en="Check again"/>
+              </button>
+            </div>}
             {lookup==='failed'&&<p role="alert">Lookup unavailable. Check your connection and enter the number again.</p>}
             {!editing&&['new','linked'].includes(lookup)&&<>
               <label className="field">Global User ID
@@ -283,7 +293,7 @@ export default function Members() {
                 onChange={e=>setForm({...form,monthlyInstallment:e.target.value})}/>
             </label>
             {formError&&<p role="alert">{formError}</p>}
-            <button disabled={saving||(!editing&&lookup!=='linked'&&!available)} className="primary">{editing?'Save installment':'Add Member'}</button>
+            <button disabled={saving||(!editing&&(!!capacityError||(lookup!=='linked'&&!available)))} className="primary">{editing?'Save installment':'Add Member'}</button>
           </form>
         </Modal>
       )}

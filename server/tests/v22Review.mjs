@@ -43,9 +43,24 @@ export async function verify(ctx){
         await Committee.updateOne({_id:group.id},{$set:{duration:1,startedAt:new Date(Date.UTC(Math.floor(start/12),start%12,5)),
             dueDay:5,financeRevision:0,electorateVersion:0,openingCash:0,liabilities:0,policies:[{from:start,rate:2,daily:10}]}});
         await User.updateOne({_id:member.id},{$set:{monthlyInstallment:125}});
+        if(process.argv.includes('--v16')){
+            const {review}=await import('./v16Review.mjs');
+            await User.create({committee:group.id,role:'Member',active:false,name:'Former',
+                username:'inactive-'+randomUUID(),password:'disabled'});
+            for(const auth of [a,b])await review(await device(auth,true),auth.user.role,out);
+            return;
+        }
         for(const auth of [a,b]){
             const page=await device(auth,true);
             await page.wait('document.querySelector(".dash-panel .ad-face")','animated slides');
+            if(process.argv.includes('--uir14')){
+                // Exercise the WebView layout effect as well as CSS, before the clock mounts.
+                await page.cmd('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14; Test; wv) AppleWebKit/537.36 Version/4.0 Chrome/132.0 Mobile Safari/537.36'});
+                await page.evaluate('document.querySelector(".bottom-nav a[href=\\\"/history\\\"]").click()');
+                await page.wait('!document.querySelector(".topbar")','leave Home');
+                await page.evaluate('document.querySelector(".bottom-nav a").click()');
+                await page.wait('document.querySelector(".dash-panel .ad-face")&&document.querySelector(".mobile-time")?.dataset.platform==="android"','WebView clock');
+            }
             const read=()=>page.evaluate(`(()=>{
                 const el=s=>document.querySelector(s),rect=s=>{const {x,y,width,height}=el(s).getBoundingClientRect();return [x,y,width,height]};
                 return {box:rect('.dash-panel'),avatar:rect('.topline .msg-avatar'),bell:rect('.topline button:last-child'),
@@ -53,7 +68,7 @@ export async function verify(ctx){
                     ad:el('.ad-face').ariaLabel,overflow:document.documentElement.scrollWidth>innerWidth}
             })()`);
             const scroll=async n=>page.evaluate('new Promise(done=>{scrollTo(0,'+n+');requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))})');
-            for(const width of [320,360,390,768,1280]){
+            for(const width of [320,360,390,412,768,1280]){
                 await page.cmd('Emulation.setDeviceMetricsOverride',{width,height:840,deviceScaleFactor:1,mobile:true});
                 await scroll(0);
                 const first=await read();
@@ -64,7 +79,7 @@ export async function verify(ctx){
                     await page.evaluate('document.querySelector("[aria-label=Profile]").click()');
                     await page.wait('document.querySelector(".universal-profile")','profile');
                     const measured=await page.evaluate('document.querySelector(".universal-profile").getBoundingClientRect().width');
-                    assert.ok(Math.abs(measured-Math.min(width*.82,330))<1,String(measured));
+                    assert.ok(Math.abs(measured-(width<768?width:330))<1,String(measured));
                     await page.evaluate('document.querySelector(".drawer-overlay").click()');
                     await page.wait('!document.querySelector(".universal-profile")','outside close');
                 }
@@ -81,7 +96,6 @@ export async function verify(ctx){
                 if(process.argv.includes('--uir14')){
                     const gaps=await page.evaluate(`(()=>{
                         const clock=document.querySelector('.mobile-time'),date=clock.firstElementChild;
-                        clock.dataset.platform='android';
                         const bounds=node=>{
                             const range=document.createRange();
                             range.selectNodeContents(node);
@@ -90,10 +104,9 @@ export async function verify(ctx){
                         const edge=date.getBoundingClientRect().right;
                         const result=[edge-parseFloat(getComputedStyle(date).borderRightWidth)-bounds(date).right,
                             bounds(clock.lastElementChild).left-edge];
-                        clock.dataset.platform='web';
                         return result;
                     })()`);
-                    console.log('Android CSS emulation',width,gaps);
+                    console.log('Android UA emulation',width,gaps);
                     assert.ok(Math.min(...gaps)>0&&Math.abs(gaps[0]-gaps[1])<.1);
                 }
                 assert.ok(Math.abs(first.avatar[2]-width*101/1080)<1);
@@ -291,7 +304,7 @@ export async function verify(ctx){
                 }
                 assert.equal((await read()).opacity,0);
             }
-            console.log('PASS',auth.user.role,'five widths, swipe, reverse scroll, icons and theme');
+            console.log('PASS',auth.user.role,'six widths, swipe, reverse scroll, icons and theme');
             if(auth===a){
                 const sizes=await page.evaluate(`(()=>{
                   const size=s=>getComputedStyle(document.querySelector(s)).fontSize;
@@ -309,7 +322,10 @@ export async function verify(ctx){
                 await page.evaluate('document.querySelector("a[aria-label=Messages]").click()');
                 await page.wait('location.pathname==="/messages"','messages');
                 await page.evaluate('history.back()');
-                await page.wait('document.querySelector("[aria-label=Profile]")','back to notifications');
+                await page.wait('location.pathname==="/notifications"','back to notifications');
+                assert.equal(await page.evaluate('!!document.querySelector(".topbar")'),false);
+                await page.evaluate('document.querySelector(".bottom-nav a").click()');
+                await page.wait('document.querySelector("[aria-label=Profile]")','back to Home');
                 await page.evaluate('document.querySelector("[aria-label=Profile]").click()');
                 await page.wait('document.querySelector(".drawer-link")','drawer');
                 await page.evaluate('[...document.querySelectorAll(".drawer-link")].find(el=>el.innerText.includes("Settings")).click()');

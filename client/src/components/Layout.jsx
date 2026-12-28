@@ -1,4 +1,5 @@
 import {useSocket} from '../context/SocketContext';
+import {isHomeReport} from '../pages/Home';
 import {capabilities,whitePanel,listenAlerts,alertNew,enableAlerts} from '../universal-ui/nativeBridge';
 import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
@@ -16,11 +17,13 @@ import {usePage} from '../services/queryKeys';
 import {SecurityForm} from '../universal-auth/Security';
 import api from '../services/api';
 
-function MessageBell({ open }) {
+function useNotificationCount(){
  const items=usePage('/bulletins',{history:'1'}).data?.items;
  const previous=useRef(null);
  useEffect(()=>{previous.current=alertNew(previous.current,items)},[items]);
- const unread=items?.filter(n=>!n.readAt).length||0;
+ return items?.filter(n=>!n.readAt).length||0;
+}
+function MessageBell({open,unread}){
  const label = unreadLabel(unread);
  return <button onClick={open} style={{ position: 'relative' }}
    aria-label={label ? 'Notifications, ' + label + ' unread' : 'Notifications'}><Bell/>{label && <span aria-live="polite" style={{position:'absolute',right:-4,top:-4,
@@ -30,6 +33,8 @@ function MessageBell({ open }) {
 
 function MobileClock({mode,now}){
  const ref=useRef(null);
+ // A hosted WebView can render before the Capacitor platform adapter is available.
+ const android=capabilities().platform==='android'||/Android.*; wv\)/i.test(navigator.userAgent);
  const date=now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  useLayoutEffect(()=>{
    const box=ref.current;
@@ -38,33 +43,50 @@ function MobileClock({mode,now}){
      for(const line of box.querySelectorAll('.date-label,b')){
        line.style.fontSize='';
        const size=parseFloat(getComputedStyle(line).fontSize);
-       if(capabilities().platform==='android'){
+       if(android){
+         const css=getComputedStyle(line);
          const range=document.createRange();
          range.selectNodeContents(line);
-         const available=line.clientWidth-4;
-         for(let i=0;i<5&&available>0;i++){
+         const available=line.getBoundingClientRect().width-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
+             -parseFloat(css.borderRightWidth)-1;
+         for(let i=0;i<8&&available>0;i++){
            const width=range.getBoundingClientRect().width;
            if(width<=available)break;
-           line.style.fontSize=(parseFloat(getComputedStyle(line).fontSize)*available/width-.05)+'px';
+           line.style.fontSize=(parseFloat(css.fontSize)*available/width-.1)+'px';
          }
        }else if(line.scrollWidth>line.clientWidth)line.style.fontSize=(size*line.clientWidth/line.scrollWidth)+'px';
      }
    }
    const observer=new ResizeObserver(fit);
    observer.observe(box);
+   if(android){
+     document.fonts?.addEventListener('loadingdone',fit);
+     window.visualViewport?.addEventListener('resize',fit);
+   }
    fit();
-   return ()=>observer.disconnect();
- },[date,now.getHours()]);
- return <span className="mobile-time" data-platform={capabilities().platform} ref={ref}><span className="date-label">{date}</span><b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>;
+   return ()=>{
+     observer.disconnect();
+     document.fonts?.removeEventListener('loadingdone',fit);
+     window.visualViewport?.removeEventListener('resize',fit);
+   };
+ },[android,date,now.getHours()]);
+ return <span className="mobile-time" data-platform={android?'android':'web'} ref={ref}><span className="date-label">{date}</span><b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>;
 }
 
 export default function Layout() {
  const {ready}=useSocket();
  const {mode}=useLanguage();
- const {pathname}=useLocation();
+ const {pathname,search}=useLocation();
+ const home=pathname==='/'&&!isHomeReport(new URLSearchParams(search).get('report'));
+ const unread=useNotificationCount();
  const selection = useCommittee();
  const {user,logout}=useAuth(), nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false);
- useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000); return ()=>clearInterval(t)},[]);
+ useLayoutEffect(()=>{
+   if(!home)return;
+   setNow(new Date());
+   const t=setInterval(()=>setNow(new Date()),1000);
+   return ()=>clearInterval(t);
+ },[home]);
  const admin=user?.role==='Admin';
  const links=[['Home','/',Home,'होम'],...(admin?[['Deposit','/deposit',Wallet,'जमा'],['Member','/members',Users,'सदस्य']]:[]),['History','/history',History,'इतिहास']];
  const actions=[['History',History,'/history','इतिहास'],['Download',Download,'/download','डाउनलोड'],
@@ -89,11 +111,11 @@ export default function Layout() {
    return ()=>{document.removeEventListener('keydown',key);previous?.focus()};
  },[drawer]);
  useLayoutEffect(()=>{if(drawer)return whitePanel(()=>setDrawer(false))},[drawer]);
- useEffect(()=>setDrawer(false),[pathname]);
+ useLayoutEffect(()=>setDrawer(false),[pathname,search]);
  useEffect(()=>listenAlerts(()=>nav('/notifications')),[nav]);
  async function signout(){await logout();nav('/login')}
  return <div className="app-shell">
-   <header className="topbar">
+   {home&&<header className="topbar" aria-hidden={drawer} style={drawer?{visibility:'hidden'}:undefined}>
      <span className="dashboard-white" aria-hidden="true"/>
      <div className="topline">
        <strong className="desktop-title">Committee Management</strong>
@@ -101,10 +123,10 @@ export default function Layout() {
        <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/><Avatar name={user.name}/></button>
        <MobileClock mode={mode} now={now}/>
        <span className="local-clock"><span>{now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span> | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>
-       <MessageBell open={()=>{void enableAlerts();nav('/notifications')}}/>
+       <MessageBell unread={unread} open={()=>{void enableAlerts();nav('/notifications')}}/>
      </div>
 
-   </header>
+   </header>}
    <main className="page">
      {!ready && <p role="status"><Label hi="कनेक्शन की प्रतीक्षा है। जानकारी पुरानी हो सकती है।" en="Offline or reconnecting · data may be stale"/></p>}
      <PaymentStatus/><LanguageScope kind={["/settings","/download","/activity"].includes(pathname)?"en":"both"}><Outlet/></LanguageScope>
