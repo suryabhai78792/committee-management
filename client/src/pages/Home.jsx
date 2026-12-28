@@ -1,6 +1,6 @@
 import {usePage,useScope} from '../services/queryKeys';
 import {useQueryClient} from '@tanstack/react-query';
-import {Label} from '../components/Language';
+import {Label,useLanguage} from '../components/Language';
 import {Wallet,Landmark,Coins,User,Calendar,HandCoins} from 'lucide-react';
 import {useEffect,useState} from 'react';
 import api from '../services/api';
@@ -159,6 +159,21 @@ export default function Home(){
         {user.role==='Admin' && <DailyCollection key={id} data={warning?null:data.daily} refresh={summary.refetch}/>}
         <CommitteeCards data={data.committee} expenses={data.expenses}/>
         {data.mature && <p><Label en="Committee matured · Settlement review required"/></p>}
-        <small className="muted"><Label hi="— रिकॉर्ड या नियम की पुष्टि बाकी है।" en="— Pending confirmed records or rules."/> {data.warning && <Label hi="कुछ रिकॉर्ड का मिलान बाकी है।" en="Some records require reconciliation."/>}</small>
+        <MonthlyCollection data={data.monthlyCollection}/>
     </div></>;
+}
+
+function MonthlyCollection({data}){
+    const {mode}=useLanguage();
+    if(!data?.amounts)return <p role="status"><Label hi="मासिक जमा का मिलान बाकी है" en="Monthly deposits need reconciliation"/></p>;
+    const month=locale=>new Date(data.date).toLocaleDateString(locale,{month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
+    const labels=[['सदस्य','Members'],['मासिक किस्त','Monthly Installment'],['लोन वापसी','Loan Repayment'],
+        ['ब्याज','Interest'],['फाइन','Fine'],['कुल','Total Received'],['नया लोन','New Loan'],['कुल शेष','Remaining Balance']];
+    return <section className="card" style={{minWidth:0,maxWidth:'100%',overflowX:'auto'}} tabIndex={0}>
+        <h3>{mode!=='en'&&<>कुल जमा · {month('hi-IN')}<br/></>}Total Deposit · {month('en-IN')}</h3>
+        <table className="monthly-deposits">
+            <thead><tr>{labels.map(([hi,en])=><th key={en} scope="col">{mode!=='en'&&<>{hi}<br/></>}{en}</th>)}</tr></thead>
+            <tbody><tr><td>{data.members}</td>{data.amounts.map((v,i)=><td key={labels[i][1]}>{amount(v)}</td>)}</tr></tbody>
+        </table>
+    </section>;
 }

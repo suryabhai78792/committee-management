@@ -16,7 +16,7 @@ import {
 
 import api from '../services/api';
 import { Modal, Field } from '../components/UI';
-const blank={name:'',address:'',email:'',mobile:'',monthlyInstallment:1000};
+const blank={name:'',address:'',email:'',mobile:'',globalId:'',monthlyInstallment:''};
 
 export default function Members() {
   const text=useText();
@@ -24,6 +24,31 @@ export default function Members() {
   const people=usePage('/members');
   const members=people.data?.members || [];
   const [form, setForm] = useState(blank);
+  const [lookup,setLookup]=useState('idle');
+  const [available,setAvailable]=useState(null);
+  useEffect(()=>{
+    const mobile=form.mobile;
+    if(!/^\+?[0-9]{10,15}$/.test(mobile?.replace(/[ ()-]/g,'')))return;
+    let active=true;
+    const timer=setTimeout(async()=>{
+      try{
+        const {data}=await api.post('/members/lookup',{mobile});
+        if(!active)return;
+        if(data.profile)setForm({...blank,...data.profile,mobile});
+        setLookup(data.profile?'linked':'new');
+      }catch{if(active)setLookup('failed')}
+    },350);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[form.mobile]);
+  useEffect(()=>{
+    setAvailable(null);
+    if(!form.globalId||lookup!=='new')return;
+    let active=true;
+    const timer=setTimeout(()=>api.post('/members/availability',{globalId:form.globalId})
+      .then(({data})=>{if(active)setAvailable(data.available)})
+      .catch(()=>{if(active)setAvailable(false)}),400);
+    return ()=>{active=false;clearTimeout(timer)};
+  },[form.globalId,lookup]);
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
   const hold=useRef();
@@ -37,6 +62,7 @@ export default function Members() {
   const [notice, setNotice] = useState('');
 
   function closeForm() {
+    setLookup('idle');
     setForm(blank);
     setEditing(null);
     setShowForm(false);
@@ -52,8 +78,10 @@ export default function Members() {
     setSaving(true);
     try{
       if(editing)await api.put('/members/'+editing,{monthlyInstallment:form.monthlyInstallment});
-      else await api.post('/members',form);
-      setNotice(editing?'Installment updated.':'If eligible, the new Member will receive an activation link.');
+      else if(lookup==='linked')await api.post('/members/link',{globalId:form.globalId,mobile:form.mobile,monthlyInstallment:form.monthlyInstallment});
+      else if(lookup==='new'&&available)await api.post('/members',form);
+      else return;
+      setNotice(editing?'Installment updated.':lookup==='linked'?'Member added.':'If eligible, the new Member will receive an activation link.');
       closeForm();
       void people.refetch();
     }catch(e){setFormError(e.response?.data?.message||'Unable to save. Check the email service and capacity.')}
@@ -130,7 +158,7 @@ export default function Members() {
             setShowForm(true);
           }}
         >
-          <Plus /> <Label en="Invite new Member"/>
+          <Plus /> <Label en="Add Member"/>
         </button>
 
       </div>
@@ -230,18 +258,32 @@ export default function Members() {
       {showForm && (
 
         <Modal
-          title={editing?'Edit monthly installment':'Invite new Member'}
+          title={editing?'Edit monthly installment':'Add Member'}
           close={()=>{if(!saving)closeForm()}}>
           <form className="stack" onSubmit={save}>
-            {!editing&&[['name','Full name'],['address','Address'],['email','Email'],['mobile','Mobile number']].map(([k,label])=>
-              <Field key={k} label={label} required type={k==='email'?'email':'text'} value={form[k]||''}
+            {!editing&&<Field label="Mobile Number" type="tel" required value={form.mobile} disabled={saving}
+              onChange={e=>{setLookup('idle');setForm({...blank,mobile:e.target.value})}}/>}
+            {lookup==='failed'&&<p role="alert">Lookup unavailable. Check your connection and enter the number again.</p>}
+            {!editing&&['new','linked'].includes(lookup)&&<>
+              <label className="field">Global User ID
+                <span style={{display:'flex',alignItems:'center'}}>
+                  <input style={{minWidth:0}} required maxLength={64} readOnly={lookup==='linked'}
+                    value={form.globalId.replace(/@spiriti\.com$/,'')}
+                    onChange={e=>{setAvailable(null);setForm({...form,globalId:e.target.value.trim().toLowerCase().replace(/(@spiriti\.com)+$/,'')})}}/>@spiriti.com
+                </span>
+              </label>
+              {available===false&&<p role="alert">User ID unavailable. Check spelling or choose another ID.</p>}
+              {lookup==='new'&&<small>Existing users can share access from Committee Information. Re-enter the number after sharing.</small>}
+            </>}
+            {!editing&&['new','linked'].includes(lookup)&&[['name','Full name'],['address','Address'],['email','Email']].map(([k,label])=>
+              <Field key={k} label={label} readOnly={lookup==='linked'} required type={k==='email'?'email':'text'} value={form[k]||''}
                 onChange={e=>setForm({...form,[k]:e.target.value})}/>)}
             <label className="field">Monthly installment
               <input required type="number" min="0" step="0.01" value={form.monthlyInstallment}
                 onChange={e=>setForm({...form,monthlyInstallment:e.target.value})}/>
             </label>
             {formError&&<p role="alert">{formError}</p>}
-            <button disabled={saving} className="primary">{editing?'Save installment':'Send activation link'}</button>
+            <button disabled={saving||(!editing&&lookup!=='linked'&&!available)} className="primary">{editing?'Save installment':'Add Member'}</button>
           </form>
         </Modal>
       )}

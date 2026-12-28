@@ -36,6 +36,17 @@
 }
 .local-clock {white-space:nowrap;font-size:clamp(10px,3vw,14px)}
 .mobile-time,.topline .msg-avatar{display:none}
+.settings-page h2,.settings-page a{display:flex;align-items:center;gap:14px}
+.settings-page a{color:inherit;text-decoration:none;min-height:48px}
+.settings-page nav a{min-height:64px;padding:10px 4px}
+.settings-page nav a+a{border-top:1px solid #e5e7eb}
+.settings-page a svg{flex:none;color:var(--primary,#5636a0)}
+.settings-page a span{flex:1;font-weight:600}
+.settings-page a small{display:block;font-weight:400;color:#596275;margin-top:4px}
+.settings-page article{overflow-wrap:anywhere}
+.universal-profile .logout{margin-top:auto}
+.monthly-deposits{width:max-content;min-width:100%;font-variant-numeric:tabular-nums}
+.monthly-deposits td,.monthly-deposits th{white-space:nowrap;text-align:right;padding:10px}
 .drawer-top.identity{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;overflow-wrap:anywhere}
 .identity button{position:absolute;right:0;top:12px}
 .identity select{text-align:center}
@@ -81,10 +92,21 @@
 
 
 /* UIR13 V2.1 Universal Profile */
+.topline .mobile-time[data-platform="android"] {
+    -webkit-text-size-adjust:100%;
+}
+.topline .mobile-time[data-platform="android"] .date-label {
+    text-align:right;
+    padding-right:4px;
+}
+.topline .mobile-time[data-platform="android"] b {
+    text-align:left;
+    padding-left:4px;
+}
 .drawer.universal-profile {
     position:fixed;
     inset:0;
-    width:100%;
+    width:min(82%,330px);
     max-width:none;
     height:100%;
     max-height:none;

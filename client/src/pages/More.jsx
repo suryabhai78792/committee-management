@@ -4,7 +4,13 @@ import {usePage,usePayments} from '../services/queryKeys';
 import {LanguageSetting} from '../components/Language';
 import ResourceCapacity from '../components/ResourceCapacity';
 import MembershipRequests from '../components/MembershipRequests';
-import {AccountSecurity} from '../universal-auth/Security';
+import {PinSetup} from '../universal-auth/Security';
+import {Link,Navigate,useParams,useNavigate,useLocation} from 'react-router-dom';
+import {ChevronRight,ArrowLeft,UserRound,Users,Smartphone,KeyRound,Monitor,Wallet,
+  Repeat,PenLine,Calendar,Percent,Info,Languages,LifeBuoy,Shield} from 'lucide-react';
+import {Support} from './Support';
+import {version} from '../../package.json';
+import {capabilities} from '../universal-ui/nativeBridge';
 import {IdentityRequests} from '../components/IdentityRequests';
 import {useCommittee} from '../context/CommitteeContext';
 import NameRequest from '../components/NameRequest';
@@ -112,26 +118,118 @@ function CommitteeNotice(){
   </Expandable>;
 }
 
-export function SettingsPage(){
-    const auth=useAuth();
-    const selection=useCommittee();
-    if(!['Admin','Member'].includes(auth.user?.role))return null;
+function settings(admin){
+    return [
+        ['account','Account Settings',UserRound,'Role, MPIN and devices',[
+            ['switch','Switch Account',Repeat],['pin','Set / Change MPIN',KeyRound],
+            ['devices','Active Devices',Monitor],...(admin?[['quota','Subscription & Member Quota',Wallet]]:[])
+        ]],
+        ['committee','Committee Settings',Users,'Committee selection and rules',[
+            ['switch','Switch Committee',Repeat],
+            ...(admin?[['name','Change Committee Name',PenLine],['fine','Set Daily Fine',Calendar],
+                ['interest','Set Loan Interest Rate',Percent]]:[]),
+            ['info','Committee Information',Info],...(admin?[]:[['rules','Interest & Fine Rules',Percent]])
+        ]],
+        ['application','Application Settings',Smartphone,'Language, support and privacy',[
+            ['language','Language',Languages],['help','Help & Support',LifeBuoy],
+            ['privacy','Privacy Policy',Shield],['about','About Application',Info]
+        ]]
+    ];
+}
+function Devices(){
+    const [error,setError]=useState(false);
+    const query=usePage('/auth/sessions');
+    async function revoke(id){
+        try{await api.delete('/auth/sessions/'+encodeURIComponent(id));await query.refetch()}
+        catch{setError(true)}
+    }
+    return <div className="stack">{(query.isError||error)&&<p role="alert">Session update unavailable</p>}
+        {query.data?.sessions.map(s=><div key={s.sessionId} className="card">
+            {s.deviceName||'Browser'} · {new Date(s.loginAt).toLocaleString()}
+            {s.current?' · This device':<button onClick={()=>revoke(s.sessionId)}>Sign out device</button>}
+        </div>)}</div>;
+}
+function Subscription({selection}){
+    const members=usePage('/members');
+    const capacity=members.data?.capacity;
     return <div className="stack">
-        <h2>Settings</h2>
-        <details className="card"><summary>Switch Committee</summary>{selection.picker}</details>
-        <div className="card"><NameRequest admin={auth.user.role==='Admin'}/></div>
-        <AccountSecurity auth={auth} api={api}/>
-        <IdentityRequests/>
-        {auth.user.role==='Admin'?<AdminSettings/>:<>
-        <MembershipRequests/>
-        <div className="card"><LanguageSetting/></div>
-        </>}
+        <div className="card">{capacity?'Member quota · '+capacity.used+' of '+capacity.maximum:'Member quota unavailable'}</div>
+        <CreateCommittee {...selection}/>
     </div>;
 }
+function Accounts(){
+    const auth=useAuth(),query=usePage('/auth/roles');
+    const [error,setError]=useState(false);
+    return <div className="stack">
+        {(error||query.isError)&&<p role="alert">Account switch unavailable</p>}
+        {query.data?.roles.map(role=>role===auth.user.role?<strong key={role}>{role} · Current</strong>:
+            <button className="primary" key={role} onClick={()=>auth.switchRole(role).catch(()=>setError(true))}>{role}</button>)}
+    </div>;
+}
+export function SettingsPage(){
+    const auth=useAuth(),selection=useCommittee();
+    const navigate=useNavigate(),location=useLocation();
+    const admin=auth.user.role==='Admin';
+    const root=settings(admin);
+    const path=useParams()['*']||'';
+    const [name,key,...extra]=path.split('/');
+    const group=root.find(row=>row[0]===name);
+    const option=group?.[4].find(row=>row[0]===key);
+    if(extra.length||(name&&!group)||(key&&!option))return <Navigate replace to="/settings"/>;
+    function destination(){
+        switch(path){
+            case 'account/switch':return <Accounts/>;
+            case 'account/pin':return <PinSetup save={auth.savePin} exists={auth.pinSet}/>;
+            case 'account/devices':return <Devices/>;
+            case 'account/quota':return <Subscription selection={selection}/>;
+            case 'committee/switch':return selection.picker;
+            case 'committee/name':return <NameRequest admin/>;
+            case 'application/language':return <LanguageSetting/>;
+            case 'application/help':return <Support/>;
+            case 'application/privacy':return <article className="card">
+                <p>Committee Management uses contact details, sign-in and device records, membership, payments, loans, messages and support tickets to manage accounts and committee activity.</p>
+                <p>Records are stored in the server database. This device also stores session and offline application data. Committee access depends on role and membership. Account recovery uses the registered email and configured delivery provider.</p>
+                <p>Use Help &amp; Support → Contact Support for data access or deletion requests. Retention periods, external recipients, legal review and external contact details are pending confirmation.</p>
+            </article>;
+            case 'application/about':return <article className="card">Committee Management · {version} · {capabilities().platform}
+                <p>Build · {__APP_BUILD__}</p><p>Developer and release details pending confirmation.</p>
+                <h3>Direct dependency licenses</h3>
+                {__APP_LICENSES__.map(([name,version,license])=><p key={name}>{name} {version} · {license}</p>)}</article>;
+            default:return <CommitteeDetails key={key} page={key} admin={admin}/>;
+        }
+    }
+    return <section className="stack settings-page">
+        <h2>{group&&<Link aria-label="Back" to={option?'/settings/'+name:'/settings'} replace
+            onClick={event=>{if(location.state?.fromSettings){event.preventDefault();navigate(-1)}}}><ArrowLeft/></Link>}
+            {option?.[1]||group?.[1]||'Settings'}</h2>
+        {option?destination():<nav className="card">{(group?.[4]||root).map(([id,title,Icon,description])=>
+            <Link key={id} state={{fromSettings:true}} to={'/settings/'+(group?name+'/':'')+id}>
+                <Icon/><span>{title}{description&&<small>{description}</small>}</span><ChevronRight/>
+            </Link>)}</nav>}
+    </section>;
+}
 
-function AdminSettings(){
-  const {quota,refresh,list}=useCommittee();
-  useEffect(()=>{void refresh()},[]);
+function ShareProfile(){
+    const [committee,setCommittee]=useState(''),[name,setName]=useState(''),[message,setMessage]=useState('');
+    async function share(event){
+        event.preventDefault();
+        try{
+            const {data}=await api.post('/auth/share',{committee,name,confirm:Boolean(name)});
+            if(name){setMessage('Access granted for ten minutes.');setName('');setCommittee('')}
+            else setName(data.name);
+        }catch{setMessage('Check committee ID and verified account details.')}
+    }
+    return <form className="card stack" onSubmit={share}>
+        <label className="field">Target committee ID<input required value={committee} onChange={e=>{
+            setCommittee(e.target.value.trim());setName('');setMessage('');
+        }}/></label>
+        {name&&<p>Allow the Admin of {name} to see your name, ID, email and address and add you as a member within ten minutes?</p>}
+        <button className="primary">{name?'Allow sharing and membership':'Check committee'}</button>
+        <span role="status">{message}</span>
+    </form>;
+}
+
+function CommitteeDetails({page,admin}){
   const query=usePage('/committee');
   const summary=usePage('/summary');
   const {submit}=usePayments();
@@ -141,6 +239,7 @@ function AdminSettings(){
   const last=c?.policies?.at(-1);
   async function save(e){
     e.preventDefault();
+    if(!admin||!['fine','interest'].includes(page))return;
     try{
       await api.put('/committee',Object.fromEntries(new FormData(e.currentTarget)));
       set('Saved. New rates apply next accounting month.');
@@ -148,20 +247,21 @@ function AdminSettings(){
     }catch(err){set(err.response?.data?.message||'Could not save')}
   }
   return <div className="stack">
-    <CreateCommittee list={list} quota={quota} refresh={refresh}/>
-    <div className="card"><LanguageSetting/></div>
+    {query.isError&&<p role="alert">Committee information unavailable</p>}
     {c && <form key={c.updatedAt} className="card stack" onSubmit={save}>
       <b>{c.name}</b>
       {last && <>
         <p>{c.duration} years · Due day {c.dueDay} · Asia/Kolkata</p>
-        <label className="field"><Label en="Next month interest (%)"/><input name="rate" type="number" step="0.01" min="0" required defaultValue={last.rate}/></label>
-        <label className="field"><Label en="Next month daily fine (₹)"/><input name="daily" type="number" step="0.01" min="0" required defaultValue={last.daily}/></label>
+        {admin&&['fine','interest'].includes(page)&&<>
+        <label className="field"><Label en="Next month interest (%)"/><input name="rate" readOnly={page!=='interest'} type="number" step="0.01" min="0" required defaultValue={last.rate}/></label>
+        <label className="field"><Label en="Next month daily fine (₹)"/><input name="daily" readOnly={page!=='fine'} type="number" step="0.01" min="0" required defaultValue={last.daily}/></label>
+        </>}
         {c.policies.map((v,i)=><small key={i}><Label en="From"/> {Math.floor(v.from/12)}-{v.from%12+1} · {v.rate}% · ₹{v.daily}/day</small>)}
       </>}
-      {last && <button className="primary"><Label en="Save settings"/></button>}
+      {admin&&last&&['fine','interest'].includes(page)&&<button className="primary"><Label en="Save settings"/></button>}
     </form>}
-    {c && <CommitteeNotice/>}
-    {summary.data?.dashboard.mature && <button className="primary" onClick={async()=>{
+    {page==='info'&&<><p>Committee ID · {c?._id}</p><ShareProfile/><IdentityRequests/>{admin?<CommitteeNotice/>:<MembershipRequests/>}</>}
+    {admin&&page==='info'&&summary.data?.dashboard.mature && <button className="primary" onClick={async()=>{
       try{record((await submit('/committee/settle',{})).rows)}catch{set('Settlement pending review')}
     }}><Label en="Calculate settlement"/></button>}
     {rows.map(r=><div className="card" key={r._id}>{r.name} · {r.status} · Offset ₹{r.offset} · Shortfall ₹{r.shortfall} · Payout ₹{r.payout}</div>)}

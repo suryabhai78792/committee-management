@@ -265,12 +265,12 @@ export async function summary(req,res){
     try{
         const result=await session.withTransaction(async()=>{
             const committee=await Committee.findById(filter.committee).session(session).lean();
-            const people=await User.find({...filter,role:'Member'},'name createdAt').session(session).lean();
+            const people=await User.find({...filter,role:'Member'},'name createdAt active').session(session).lean();
             if(req.user.role==='Member'){
                 const self=await User.findOne({...filter,_id:req.user._id,active:true,role:'Member'},'name createdAt monthlyInstallment +financialTerms').session(session).lean();
                 if(!self)throw new RangeError('Member unavailable');
                 const index=people.findIndex(p=>String(p._id)===String(self._id));
-                people[index]=self;
+                people[index]={...self,active:true};
             }
             const deposits=await Deposit.find(filter,'-note').session(session).lean();
             const loans=await Loan.find(filter,'-note').session(session).lean();
@@ -283,6 +283,7 @@ export async function summary(req,res){
             const now=new Date();
             const shared=req.query.report==='committee' && !!month;
             const dashboard=calculate(records,req.user,Number(year),Number(month),now,shared);
+            if(!year&&!dashboard.warning)dashboard.monthlyCollection=dailyCollection(records,now,true);
             if(shared && req.user.role!=='Admin')delete dashboard.report.loanEvents;
             if(!year)dashboard.expenses=expenses.map(({date,category,purpose,amount})=>({date,category,purpose,amount}));
             if(req.user.role==='Admin' && !year && !month && !dashboard.warning)

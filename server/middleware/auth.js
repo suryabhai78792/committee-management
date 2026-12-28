@@ -1,5 +1,6 @@
 
 import jwt from 'jsonwebtoken';
+import {asRole} from '../universal-auth/roles.js';
 import {usable} from '../universal-auth/core.js';
 import mongoose from 'mongoose';
 import { User, Session } from '../models/index.js';
@@ -42,7 +43,8 @@ export async function verifySessionToken(token,committeeId,enrollment=false) {
     throw new Error('Account is unavailable');
   }
 
-  if (user.role !== payload.role) {
+  user=await asRole(user,session.selectedRole,User);
+  if (!user||user.role !== payload.role) {
     throw new Error('Account permissions changed');
   }
 

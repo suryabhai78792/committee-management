@@ -58,6 +58,16 @@ export async function verify(ctx){
                 await scroll(0);
                 const first=await read();
                 assert.equal(first.overflow,false);
+                if(process.argv.includes('--uir14')){
+                    await page.wait('document.querySelector(".monthly-deposits")','posted monthly summary');
+                    assert.deepEqual(await page.evaluate('[...document.querySelector(".monthly-deposits").rows].map(r=>r.cells.length)'),[8,8]);
+                    await page.evaluate('document.querySelector("[aria-label=Profile]").click()');
+                    await page.wait('document.querySelector(".universal-profile")','profile');
+                    const measured=await page.evaluate('document.querySelector(".universal-profile").getBoundingClientRect().width');
+                    assert.ok(Math.abs(measured-Math.min(width*.82,330))<1,String(measured));
+                    await page.evaluate('document.querySelector(".drawer-overlay").click()');
+                    await page.wait('!document.querySelector(".universal-profile")','outside close');
+                }
                 if(width>=768)continue;
                 assert.deepEqual(first.box.slice(0,3),[0,0,width]);
                 const metrics=await page.evaluate(`(()=>{
@@ -68,6 +78,24 @@ export async function verify(ctx){
                 assert.ok(Math.abs(metrics[0]-width*166/1080)<1);
                 assert.ok(Math.abs(metrics[1]-width*583/1080)<2);
                 assert.equal(metrics[2],true);
+                if(process.argv.includes('--uir14')){
+                    const gaps=await page.evaluate(`(()=>{
+                        const clock=document.querySelector('.mobile-time'),date=clock.firstElementChild;
+                        clock.dataset.platform='android';
+                        const bounds=node=>{
+                            const range=document.createRange();
+                            range.selectNodeContents(node);
+                            return range.getBoundingClientRect();
+                        };
+                        const edge=date.getBoundingClientRect().right;
+                        const result=[edge-parseFloat(getComputedStyle(date).borderRightWidth)-bounds(date).right,
+                            bounds(clock.lastElementChild).left-edge];
+                        clock.dataset.platform='web';
+                        return result;
+                    })()`);
+                    console.log('Android CSS emulation',width,gaps);
+                    assert.ok(Math.min(...gaps)>0&&Math.abs(gaps[0]-gaps[1])<.1);
+                }
                 assert.ok(Math.abs(first.avatar[2]-width*101/1080)<1);
                 assert.equal(first.opacity,0);
                 const frame=async()=>page.evaluate(`(()=>{
@@ -275,6 +303,35 @@ export async function verify(ctx){
                 assert.equal(sizes[4],'14px');
                 console.log('PASS daily amounts',sizes);
             }
+            if(process.argv.includes('--uir14')){
+                await page.evaluate('document.querySelector(".topline button:last-child").click()');
+                await page.wait('document.querySelector("a[aria-label=Messages]")','notifications');
+                await page.evaluate('document.querySelector("a[aria-label=Messages]").click()');
+                await page.wait('location.pathname==="/messages"','messages');
+                await page.evaluate('history.back()');
+                await page.wait('document.querySelector("[aria-label=Profile]")','back to notifications');
+                await page.evaluate('document.querySelector("[aria-label=Profile]").click()');
+                await page.wait('document.querySelector(".drawer-link")','drawer');
+                await page.evaluate('[...document.querySelectorAll(".drawer-link")].find(el=>el.innerText.includes("Settings")).click()');
+                const menu='[...document.querySelectorAll(".settings-page nav a")].map(a=>a.innerText.split("\\n")[0])';
+                await page.wait('document.querySelector(".settings-page nav")','settings');
+                assert.deepEqual(await page.evaluate(menu),['Account Settings','Committee Settings','Application Settings']);
+                const admin=auth===a;
+                const groups=[
+                    ['Switch Account','Set / Change MPIN','Active Devices',...(admin?['Subscription & Member Quota']:[])],
+                    admin?['Switch Committee','Change Committee Name','Set Daily Fine','Set Loan Interest Rate','Committee Information']:
+                        ['Switch Committee','Committee Information','Interest & Fine Rules'],
+                    ['Language','Help & Support','Privacy Policy','About Application']
+                ];
+                for(const [index,expected] of groups.entries()){
+                    await page.evaluate('document.querySelectorAll(".settings-page nav a")['+index+'].click()');
+                    await page.wait('document.querySelector(".settings-page h2 a")','category');
+                    assert.deepEqual(await page.evaluate(menu),expected);
+                    await page.evaluate('document.querySelector(".settings-page h2 a").click()');
+                    await page.wait('location.pathname==="/settings"','back');
+                }
+                console.log('PASS notifications, messaging link, Settings allowlists',auth.user.role);
+            }
         }
         for(const paid of [false,true]){
             if(paid){
@@ -288,7 +345,13 @@ export async function verify(ctx){
                     assert.equal(Number(records[0][7]),Number(bill.minimum));
                 }
             }
-            const info=(await api(b,'summary')).dashboard.member;
+            const dashboard=(await api(b,'summary')).dashboard;
+            if(process.argv.includes('--uir14')){
+                assert.equal(dashboard.monthlyCollection.members,paid?'1/1':'0/1');
+                assert.deepEqual(dashboard.monthlyCollection,(await api(a,'summary')).dashboard.monthlyCollection);
+                if(paid)assert.ok((await api(b,'bulletins?history=1')).items.some(n=>n.title==='Deposit confirmed'));
+            }
+            const info=dashboard.member;
             assert.equal(info.status==='Paid',paid);
             const page=await device(await ctx.login(member),true);
             await page.wait('document.querySelector(".next-installment button")','installment');

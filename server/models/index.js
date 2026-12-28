@@ -11,6 +11,9 @@ const termsSchema = new Schema({
 },{_id:false});
 
 const userSchema = new Schema({
+  globalPinHash:{type:String,select:false},
+  globalId:{type:String,lowercase:true,trim:true,sparse:true,unique:true,immutable:true,
+    match:/^[a-z0-9][a-z0-9._-]{0,63}@spiriti\.com$/},
   emailVerifiedAt:Date,
   address:String,
   photo:String,
@@ -309,6 +312,7 @@ notificationSchema.index(
 
 
 const sessionSchema = new Schema({
+  selectedRole:{type:String,enum:['Admin','Member']},
   generation:{type:Number,default:0},
   rotation:{type:Number,default:0},
   absoluteUntil:Date,

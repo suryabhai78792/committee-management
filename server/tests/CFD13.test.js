@@ -458,7 +458,7 @@ async function visual(ctx,extra){
                 const unpaid=await device(account,true);
                 for(const lang of ['both','en']){
                     if(lang==='en'){
-                        await go(unpaid,'/settings');
+                        await go(unpaid,'/settings/application/language');
                         await unpaid.wait('document.querySelector("select[aria-label=Language]")','language');
                         await unpaid.evaluate('(()=>{const el=document.querySelector("select[aria-label=Language]");el.value="en";el.dispatchEvent(new Event("change",{bubbles:true}))})()');
                         await go(unpaid,'/');
@@ -551,7 +551,7 @@ async function visual(ctx,extra){
         for(const lang of ['both','en']){
             for(const [page,role] of [[admin,'admin'],[self,'member']]){
                 if(lang==='en'){
-                    await go(page,'/settings');
+                    await go(page,'/settings/application/language');
                     await page.wait('document.querySelector("select[aria-label=Language]")','language');
                     await page.evaluate('(()=>{const el=document.querySelector("select[aria-label=Language]");el.value="en";el.dispatchEvent(new Event("change",{bubbles:true}))})()');
                 }

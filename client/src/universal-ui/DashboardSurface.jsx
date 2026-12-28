@@ -3,7 +3,7 @@ import {statusSession} from './nativeBridge.js';
 import {version} from '../../../universal-ui/dashboard.mjs';
 
 export function DashboardSurface({ranked,ads,Artwork,renderTitle,renderItem,rotationMs=8000}){
-    const items=ranked.filter(n=>n.kind!=='promotion' && n.priority===ranked[0]?.priority);
+    const items=ranked.filter(n=>n.kind!=='promotion');
     const campaigns=ranked.filter(n=>n.kind==='promotion');
     const [campaign,pick]=useState(null);
     const position=Math.max(0,campaigns.findIndex(n=>n.id===campaign));

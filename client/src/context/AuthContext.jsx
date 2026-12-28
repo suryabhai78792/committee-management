@@ -115,6 +115,16 @@ export function AuthProvider({children}){
         validateLogin(data,values.role);
         client.clear();install(data);
     }
+    async function switchRole(role){
+        const ticket=++version.current;
+        const data=await serial(()=>post('/auth/roles',{role}));
+        if(ticket!==version.current)return;
+        validateLogin(data,role);
+        client.clear();
+        install(data);
+        localStorage.setItem('ua_lock',crypto.randomUUID());
+        history.replaceState(null,'','/');
+    }
     async function savePin(values){
         const result=await serial(()=>post('/auth/pin',values));
         install(result);
@@ -126,10 +136,11 @@ export function AuthProvider({children}){
     if(link)return <LinkAction link={link} post={post} leave={()=>location.replace('/login')}/>;
     if(state.locked||state.enroll)return <main className="login-wrap"><section className="login-card stack">
         <h2>{state.enroll?'Set up App Lock':'App locked'}</h2>
+        {state.enroll&&state.user?.globalId&&<p>Enter your existing global MPIN or create one on first setup. Forgot Password resets your MPIN.</p>}
         {state.enroll?<PinSetup save={savePin}/>:<SecurityForm title="Unlock" fields={[[ 'pin','M-PIN','pin']]} submit={v=>restoreSession(v.pin)}/>}
         <button onClick={clearAuth}>Forgot M-PIN? Sign in again</button>
     </section></main>;
-    return <AuthContext.Provider value={{...state,login,logout,clearAuth,restoreSession,savePin,lock}}>{children}</AuthContext.Provider>;
+    return <AuthContext.Provider key={state.user?.role} value={{...state,login,logout,clearAuth,restoreSession,savePin,lock,switchRole}}>{children}</AuthContext.Provider>;
 }
 
 

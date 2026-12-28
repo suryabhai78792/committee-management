@@ -1,5 +1,6 @@
 
 import bcrypt from 'bcryptjs';
+import {asRole} from '../universal-auth/roles.js';
 import mongoose from 'mongoose';
 import {deviceAuth} from '../universal-auth/device.js';
 import {policy} from '../universal-auth/core.js';
@@ -16,6 +17,7 @@ const publicUser = u => ({
   email: u.email,
   verified:!!u.emailVerifiedAt,
   username: u.username,
+  globalId:u.globalId,
   role: u.role,
   mobile: u.mobile,
   committee: u.committee || null
@@ -23,11 +25,29 @@ const publicUser = u => ({
 
 
 export const device=deviceAuth({Session,publicUser,key:()=>process.env.JWT_SECRET,
+  async saveGlobalPin(req,s,hash,prior){
+    const result=await mongoose.connection.transaction(async tx=>{
+      const current=await Session.findOneAndUpdate({_id:s._id,revokedAt:null,generation:s.generation,
+        rotation:s.rotation,locked:{$ne:true},expiresAt:{$gt:new Date()}},
+        {$set:{pinSet:true,enroll:false,failures:0,activeUntil:s.expiresAt},$unset:{pinHash:1},
+          $inc:{generation:1,rotation:1}},{new:true,session:tx});
+      if(!current)return null;
+      const owner=await User.updateOne({_id:s.user,globalPinHash:prior??null},
+        {$set:{globalPinHash:hash}},{session:tx});
+      if(!owner.matchedCount)throw Object.assign(Error('PIN changed'),{status:409});
+      const others={user:s.user,_id:{$ne:s._id},revokedAt:null,pinSet:true};
+      const ids=prior&&prior!==hash?await Session.find(others).distinct('sessionId').session(tx):[];
+      if(ids.length)await Session.updateMany(others,{$set:{revokedAt:new Date()}},{session:tx});
+      return {current,ids};
+    });
+    for(const id of result?.ids||[])await disconnectRevokedSession(req.app.get('io'),id,'pin_changed');
+    return result?.current;
+  },
   disconnect:(req,id)=>req.app.get('io')?.in('session:'+id).disconnectSockets(true),
-  async account(id,password){
-    const u=await User.findById(id,password?'+password +sharedLogin +accountRef':'+sharedLogin +accountRef');
+  async account(id,password,role){
+    const u=await User.findById(id,password?'+password +sharedLogin +accountRef +globalPinHash':'+sharedLogin +accountRef +globalPinHash');
     if(!u||u.accountRef||(!u.active&&!(u.sharedLogin&&await User.exists({accountRef:id,active:true,role:'Member'}))))return null;
-    return u;
+    return asRole(u,role,User);
   }});
 // LOGIN
 export async function login(req, res) {
@@ -53,7 +73,9 @@ export async function login(req, res) {
 
   const loginName = username.trim().toLowerCase();
 
-  const user = await User.findOne({
+  const user = await User.findOne(loginName.endsWith('@spiriti.com')?{$or:[
+    {globalId:loginName},{username:loginName,globalId:{$exists:false}},{email:loginName,globalId:{$exists:false}}
+  ]}:{
     $or: [
       { username: loginName },
       ...(mongoose.isObjectIdOrHexString(loginName)?[{_id:loginName}]:[]),
@@ -65,7 +87,7 @@ export async function login(req, res) {
     !user ||
     user.accountRef ||
     (!user.active && !(user.sharedLogin && await User.exists({accountRef:user._id,active:true,role:'Member'}))) ||
-    user.role !== role ||
+    !await asRole(user,role,User) ||
     !(await bcrypt.compare(password, user.password))
   ) {
     return res.status(401).json({
@@ -83,6 +105,7 @@ export async function login(req, res) {
   const expiresAt = new Date(Date.now()+policy.idle);
 
   const sessionData = {
+    selectedRole:role,
     absoluteUntil:new Date(Date.now()+policy.absolute),rotation:0,generation:0,enroll:true,
     user: user._id,
     sessionId,
@@ -108,7 +131,7 @@ export async function login(req, res) {
     // On transaction retry the password checked by bcrypt must still be current.
     const accepted = await mongoose.connection.transaction(async session => {
       const result = await User.updateOne({
-        _id: user._id, role, active: user.active, password: user.password
+        _id: user._id, role:user.role, active: user.active, password: user.password
       }, { $inc: { __v: 1 } }, { session, timestamps: false });
       if (!result.matchedCount) return false;
       await Session.create([sessionData], { session });
@@ -119,7 +142,29 @@ export async function login(req, res) {
     }
   }
 
-  return device.issue(res,user,sessionData);
+  const selected=await asRole(user,role,User);
+  if(!selected)return res.sendStatus(403);
+  return device.issue(res,selected,sessionData);
+}
+
+export async function roles(req,res){
+  const account=await User.findById(req.auth.id,'+sharedLogin +accountRef');
+  const available=[];
+  for(const role of ['Admin','Member']){
+    if(await asRole(account,role,User))available.push(role);
+  }
+  if(req.method==='GET')return res.set('Cache-Control','no-store').json({roles:available});
+  const role=req.body?.role;
+  if(!available.includes(role)||role===req.user.role)return res.sendStatus(403);
+  const selected=await asRole(account,role,User);
+  if(!selected)return res.sendStatus(403);
+  const session=await Session.findOneAndUpdate({_id:req.session._id,user:account._id,
+    generation:req.session.generation,rotation:req.session.rotation,revokedAt:null,locked:{$ne:true},
+    activeUntil:{$gt:new Date()},expiresAt:{$gt:new Date()},absoluteUntil:{$gt:new Date()}},
+    {$set:{selectedRole:role},$inc:{generation:1,rotation:1}},{new:true});
+  if(!session)return res.sendStatus(409);
+  req.app.get('io')?.in('session:'+session.sessionId).disconnectSockets(true);
+  return device.issue(res,selected,session);
 }
 
 

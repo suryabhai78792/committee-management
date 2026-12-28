@@ -10,7 +10,7 @@ const affected={
     interest:['interest','members/','summary','history','loans','deposits'],
     // Monthly assessment persistence stores the same projection already returned by ledger().
     // It has no independent page data or financial change hint.
-    committee:['committee','summary','loans','history','members/']
+    committee:['committee','summary','loans','history','members/','bulletins']
 };
 
 export function resourceFor(path,applied=false){
@@ -31,6 +31,7 @@ export function invalidatePages(client,scope,event,pending){
 export function matchesChange([,,,,,,path,params],event){
     if(!event)return true;
     if(!Object.hasOwn(affected,event.resource))return false;
+    if(path==='/bulletins'&&params?.history==='1'&&['deposits','loans'].includes(event.resource))return true;
     if(path==='/deposits' && event.period &&
         (params.year!==event.period.year || params.month!==event.period.month))return false;
     return affected[event.resource].some(key=>path==='/'+key || path.startsWith('/'+key.replace(/\/$/,'')+'/'));

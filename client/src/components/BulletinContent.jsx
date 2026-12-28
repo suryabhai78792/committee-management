@@ -42,11 +42,11 @@ export function BulletinContent({item}){
             <small><Label en={item.targetType==='EXPENSE'?'Expense':'Receipt'}/> {item.receipt}</small>
         </>}
         <div className="notice-text">{item.body}</div>
-        {item.kind==='correction' && item.canVote && <CorrectionActions key={item.revision} row={item}/>}
+        {item.kind==='correction' && (item.canVote||item.canApply) && <CorrectionActions key={item.revision} row={item}/>}
         <div className="notice-actions">
             {item.kind==='correction' && <Link to={'/history?review='+item.id}><Label en={item.canApply?'Review & apply':'View request'}/></Link>}
             {item.details && <a href={item.details} rel="noreferrer"><Label en="View details"/></a>}
-            {!item.canVote && <button disabled={busy} type="button" onClick={read}><Label en={item.kind==='correction'?'Mark read':'Dismiss'}/></button>}
+            {!item.canVote&&!item.canApply && <button disabled={busy} type="button" onClick={read}><Label en={item.kind==='correction'?'Mark read':'Dismiss'}/></button>}
         </div>
         {error && <span role="alert"><Label en={error}/></span>}
     </>;

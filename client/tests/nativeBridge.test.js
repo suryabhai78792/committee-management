@@ -1,5 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {alertNew,listenAlerts} from '../src/universal-ui/nativeBridge.js';
+test('alerts emit no payload, suppress historical and duplicate items and detach',async()=>{
+    const calls=[];
+    let tap;
+    const host={alerts:{async alert(...args){calls.push(args)},async addListener(event,listener){
+        tap=listener;
+        return {remove(){calls.push('removed')}};
+    }}};
+    const stop=listenAlerts(()=>calls.push('open'),host);
+    const old=[{kind:'committee',id:1}];
+    const previous=alertNew(null,old,host);
+    alertNew(previous,old,host);
+    alertNew(previous,[...old,{kind:'committee',id:2,body:'private'}],host);
+    tap();stop();tap();
+    await Promise.resolve();
+    assert.deepEqual(calls,[[],'open','removed']);
+});
 import {capabilities,configureNative,statusSession} from '../src/universal-ui/nativeBridge.js';
 
 test('web and unavailable bars need no plugins',()=>{
@@ -55,4 +72,21 @@ test('installed Capacitor dispatches through the injected Android plugin header'
     session.restore();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(calls,[['ReviewStatusBar','setIcons',false],['ReviewStatusBar','setIcons',true]]);
+});
+test('white profile restores latest Home state after resume and back',async()=>{
+    const {whitePanel}=await import('../src/universal-ui/nativeBridge.js');
+    const events={},calls=[];
+    const host={style:'LIGHT',Capacitor:{getPlatform:()=>'android',isPluginAvailable:()=>true},
+        icons:{async setIcons({darkIcons}){calls.push(darkIcons)}},
+        App:{async addListener(name,fn){events[name]=fn;return {remove(){delete events[name]}}}}};
+    const home=statusSession(host);
+    home.update(0);
+    const close=whitePanel(()=>close(),host);
+    home.update(1);
+    home.update(0);
+    events.appStateChange({isActive:true});
+    events.backButton();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,[false,true,true,false]);
+    assert.deepEqual(events,{});
 });

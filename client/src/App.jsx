@@ -1,4 +1,5 @@
 import {Label,LanguageScope} from './components/Language';
+import Notifications from './pages/Notifications';
 import {useLocation} from 'react-router-dom';
 import {PageCache} from './services/queryKeys';
 import {LanguageProvider} from './components/Language';
@@ -150,6 +151,7 @@ function Shell() {
 
 
             <Route path="/forgot-password" element={user?<Navigate to="/" replace/>:<Recovery/>}/>
+            <Route path="/forgot-user-id" element={user?<Navigate to="/" replace/>:<Recovery identity/>}/>
             <Route path="/messages" element={<Guard><Messages /></Guard>} />
 
             <Route
@@ -200,7 +202,11 @@ function Shell() {
 
 
                 <Route
-                    path="/settings"
+                    path="/notifications"
+                    element={<Guard roles={['Admin','Member']}><Notifications/></Guard>}
+                />
+                <Route
+                    path="/settings/*"
                     element={
                         <Guard roles={['Admin','Member']}>
                             <SettingsPage />

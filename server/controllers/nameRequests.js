@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import {Committee,User} from '../models/index.js';
+import {Committee,User,Notification} from '../models/index.js';
 
 const id=mongoose.Schema.Types.ObjectId;
 const Request=mongoose.model('CommitteeNameRequest',new mongoose.Schema({
@@ -36,6 +36,8 @@ export async function names(req,res){
             if(pending)return reject('Request already pending');
             if(!active.length)return reject('No active members');
             await Request.create([{committee,actor,previous:c.name,name,state:'open',electorate:active}],{session});
+            await Notification.insertMany(active.map(user=>({committee,user,type:'system',
+                title:'Committee name change request',body:c.name+' → '+name})),{session});
             return {message:'Request submitted'};
         }
         if(!pending || pending.id!==req.params.id || pending.previous!==c.name)return reject('Request unavailable');
@@ -47,6 +49,8 @@ export async function names(req,res){
             pending.electorate=active;
             c.name=pending.name;
             await c.save({session});
+            await Notification.insertMany([...active,pending.actor].map(user=>({committee,user,type:'system',
+                title:'Committee name change approved',body:c.name})),{session});
         }
         await pending.save({session});
         return {message:pending.approvedAt?'Name changed':'Vote recorded'};

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
+import {globalId,mobileKey} from '../universal-auth/identity.js';
 import bcrypt from 'bcryptjs';
-import {User,Session,ActivityLog,Committee} from '../models/index.js';
+import {User,Session,ActivityLog,Committee,Notification} from '../models/index.js';
 import {authService,passwordOK} from '../universal-auth/core.js';
 import {mailbox} from '../universal-auth/mail.js';
 import {reserveMember} from './memberCapacity.js';
@@ -15,7 +16,7 @@ export const Ticket=mongoose.models.SecurityTicket||mongoose.model('SecurityTick
 const mail=req=>mailbox({Ticket,provider:req.app.locals.authMail,
     realm:mongoose.connection.name==='fixture'&&mongoose.connection.host==='127.0.0.1'&&
         /^test[a-f0-9]{32}$/.test(mongoose.connection.getClient().options.replicaSet)?'synthetic':'real'});
-const validEmail=s=>typeof s==='string'&&s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const validEmail=s=>typeof s==='string'&&s.length<=254&&!s.endsWith('@spiriti.com')&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 const normalize=s=>typeof s==='string'?s.trim().toLowerCase():'';
 const transaction=fn=>mongoose.connection.transaction(fn);
 const audit=async(action,actor,session)=>ActivityLog.create([{action,actor}],{session});
@@ -47,6 +48,14 @@ export async function passwordChange(req,res){
     if(req.user.emailVerifiedAt&&mail(req).ready())await req.app.locals.authMail.deliver({to:req.user.email,purpose:'security'}).catch(()=>{});
     res.json({signIn:true});
 }
+export async function forgotId(req,res){
+    const email=normalize(req.body?.email);
+    if(validEmail(email)&&mail(req).ready()){
+        const u=await User.findOne({email,emailVerifiedAt:{$type:'date'},accountRef:{$exists:false}});
+        if(u?.globalId)await mail(req).send({account:String(u._id),purpose:'identify',to:email});
+    }
+    return ack(res);
+}
 export async function forgot(req,res){
     const email=normalize(req.body?.email);
     if(validEmail(email)&&mail(req).ready()){
@@ -68,9 +77,24 @@ export async function verification(req,res){
         context:{prior:u.email||'',next:email}});
     return ack(res);
 }
+export async function onboarding(req,res){
+    const user=req.user,email=normalize(req.body?.email),login=globalId(req.body?.globalId);
+    if(!mail(req).ready())return res.sendStatus(503);
+    if(!login||!validEmail(email)||user.globalId||!user.active||user.accountRef||
+        (user.email&&user.email!==email)||!await current(user,req.body?.currentPassword))return reject(res);
+    if(await User.exists({$or:[{globalId:login},{username:login},{email:login}]}))
+        return res.status(409).json({message:'User ID unavailable'});
+    if(!await User.exists({_id:{$ne:user._id},$or:[{email},{username:email}]}))
+        await mail(req).send({account:String(user._id),purpose:'onboard',to:email,context:{login}});
+    return ack(res);
+}
 export async function invite(req,res){
     const b=req.body||{},email=normalize(b.email),c=req.user.selectedCommittee;
-    if('password' in b||'confirmPassword' in b)return res.sendStatus(403);
+    if(['password','confirmPassword','mpin','pin'].some(key=>key in b))return res.sendStatus(403);
+    const login=globalId(b.globalId||b.username);
+    if(!login||!mobileKey(b.mobile))return reject(res);
+    if(await User.exists({$or:[{globalId:login},{username:login},{email:login}]}))
+        return res.status(409).json({message:'User ID unavailable'});
     if(!mail(req).ready())return res.sendStatus(503);
     if(!validEmail(email)||!['name','address','mobile'].every(k=>typeof b[k]==='string'&&b[k].trim()&&b[k].length<=160))return reject(res);
     try{cents(b.monthlyInstallment)}catch{return reject(res)}
@@ -79,13 +103,13 @@ export async function invite(req,res){
         const id=prior?.account||String(new mongoose.Types.ObjectId());
         await mail(req).send({account:id,purpose:'invite',to:email,context:{
             committee:String(c._id),admin:String(req.user._id),name:b.name.trim(),address:b.address.trim(),
-            mobile:b.mobile.trim(),monthlyInstallment:Number(b.monthlyInstallment)}});
+            globalId:login,mobile:mobileKey(b.mobile),monthlyInstallment:Number(b.monthlyInstallment)}});
     }
     return ack(res);
 }
 export async function complete(req,res){
     const {purpose,token,password,confirm}=req.body||{};
-    if(!['verify','old','next','reset','invite'].includes(purpose))return reject(res);
+    if(!['onboard','identify','verify','old','next','reset','invite'].includes(purpose))return reject(res);
     const changing=['reset','invite'].includes(purpose);
     if(changing&&!passwordOK(password,confirm))return reject(res);
     const hash=changing?await bcrypt.hash(password,12):null;
@@ -96,20 +120,36 @@ export async function complete(req,res){
             const {account:id,context:x,to}=row;
             if(purpose==='invite'){
                 const c=await Committee.findOne({_id:x.committee,admin:x.admin}).session(tx);
-                if(!c||await User.exists({$or:[{email:to},{username:to}]}).session(tx))fail();
+                if(!c||await User.exists({$or:[{email:to},{username:to},
+                    ...(x.globalId?[{username:x.globalId},{email:x.globalId},{globalId:x.globalId}]:[])]}).session(tx))fail();
                 await reserveMember(c,req.app.locals.committeeLimitProvider,tx);
                 await User.create([{_id:id,role:'Member',name:x.name,address:x.address,mobile:x.mobile,
-                    monthlyInstallment:x.monthlyInstallment,committee:c._id,username:id,email:to,
+                    monthlyInstallment:x.monthlyInstallment,committee:c._id,username:id,globalId:x.globalId,email:to,
                     password:hash,emailVerifiedAt:new Date(),requirePin:true}],{session:tx});
                 await refreshElectorate(c._id,c.admin,tx);
+                await Notification.create([{committee:c._id,user:id,type:'system',title:'Membership added',body:c.name}],{session:tx});
                 await ActivityLog.create([{actor:c.admin,committee:c._id,action:'member.activated',details:{member:id}}],{session:tx});
-                return {ids:[],id};
+                return {ids:[],id,globalId:x.globalId};
             }
             const u=await User.findOne({_id:id,accountRef:{$exists:false}}).session(tx);
             if(!u)fail();
+            if(purpose==='onboard'){
+                if(!u.active||u.globalId||(u.email&&u.email!==to)||globalId(x.login)!==x.login||
+                    await User.exists({_id:{$ne:u._id},$or:[{username:x.login},{email:x.login},
+                        {globalId:x.login},{email:to},{username:to}]}).session(tx))fail();
+                const assigned=await User.updateOne({_id:u._id,globalId:{$exists:false},accountRef:{$exists:false}},
+                    {$set:{globalId:x.login,email:to,emailVerifiedAt:new Date()}},{session:tx,overwriteImmutable:true,runValidators:true});
+                if(!assigned.matchedCount)fail();
+                return {ids:await service.revoke(id,tx,'account.onboard'),id,globalId:x.login};
+            }
+            if(purpose==='identify'){
+                if(!u.emailVerifiedAt||u.email!==to||!u.globalId)fail();
+                return {recipient:to,globalId:u.globalId};
+            }
             if(purpose==='reset'){
                 if(!u.emailVerifiedAt||u.email!==to)fail();
                 u.password=hash;
+                if(u.globalId)u.set('globalPinHash',undefined);
             }else{
                 if((u.email||'')!==x.prior)fail();
                 if(purpose==='old'){
@@ -124,8 +164,12 @@ export async function complete(req,res){
             return {ids:await service.revoke(id,tx,'account.'+purpose)};
         });
         if(result.next){if(!await mail(req).send(result.next))return reject(res);return ack(res)}
+        if(result.recipient){
+            await req.app.locals.authMail.deliver({to:result.recipient,purpose:'identifier',globalId:result.globalId});
+            return res.json({message:'Check your registered email for your User ID.'});
+        }
         await close(req,result.ids);
-        res.json({signIn:true,id:result.id});
+        res.json({signIn:true,id:result.id,globalId:result.globalId});
     }catch(e){
         if(e.capacityDenied)return res.status(409).json({message:'Member capacity unavailable'});
         if(e.invalid||e.code===11000)return reject(res);

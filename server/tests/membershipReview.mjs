@@ -89,11 +89,14 @@ export async function verify(ctx){
         const profile=async page=>{
             await page.evaluate('document.querySelector("button[aria-label=Profile]").click()');
             await page.wait('document.querySelector(".profile-committee")','profile');
-            assert.equal(await page.evaluate('!!document.querySelector(".identity select,.universal-profile form")'),false);
+            assert.equal(await page.evaluate('!!document.querySelector(".identity select,.universal-profile form:not(details form)")'),false);
             const name=await page.evaluate('document.querySelector(".profile-committee").textContent');
             await page.evaluate('[...document.querySelectorAll(".drawer-link")].find(b=>b.innerText.includes("Settings")).click()');
+            await page.wait('document.querySelector("a[href=\'/settings/committee\']")','committee category');
+            await page.evaluate('document.querySelector("a[href=\'/settings/committee\']").click()');
+            await page.wait('document.querySelector("a[href=\'/settings/committee/switch\']")','switch link');
+            await page.evaluate('document.querySelector("a[href=\'/settings/committee/switch\']").click()');
             await page.wait('document.querySelector("select[aria-label=Committee]")','settings switch');
-            await page.evaluate('document.querySelector("select[aria-label=Committee]").closest("details").open=true');
             assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").selectedOptions[0].textContent'),name);
             return page.evaluate('document.querySelector("select[aria-label=Committee]").value');
         };
@@ -108,7 +111,7 @@ export async function verify(ctx){
         await p.wait('document.querySelector("select[aria-label=Committee]")?.value==="'+group.id+'"','switched');
         assert.equal(await profile(p),group.id);
         for(const page of [sibling,other])assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").value'),scope);
-        await p.cmd('Page.navigate',{url:origin+'/settings'});
+        await p.cmd('Page.navigate',{url:origin+'/settings/committee/info'});
         await p.wait('document.querySelector("input[name=pin], .membership-requests summary")','settings or lock');
         if(await p.evaluate('document.body.innerText.includes("App locked")')){
             await p.evaluate('document.querySelector("input[name=pin]").focus()');
@@ -128,6 +131,22 @@ export async function verify(ctx){
             await owner.evaluate('document.querySelector(".login-card form").requestSubmit()');
         }
         await owner.wait('document.querySelector(".membership-requests")?.innerText.includes("2 of 15")','server capacity');
+        await owner.evaluate('document.querySelector(".page-title .icon-button").click()');
+        await owner.wait('document.querySelector(".modal form input[type=tel]")','mobile first');
+        const design=await owner.evaluate(`(()=>{
+            const form=document.querySelector('.modal form'),button=form.querySelector('button.primary');
+            const style=getComputedStyle(button);
+            return [form.querySelector('input').type,form.querySelectorAll('input[type=password]').length,
+                button.innerText,style.backgroundColor,style.borderRadius,style.padding,style.fontWeight];
+        })()`);
+        assert.deepEqual(design,['tel',0,'Add Member','rgb(104, 76, 230)','11px','12px 15px','650']);
+        await owner.evaluate('document.querySelector(".modal input[type=tel]").focus()');
+        await owner.cmd('Input.insertText',{text:'0000000000'});
+        await owner.wait('document.querySelector(".modal form")?.innerText.includes("@spiriti.com")','automatic lookup');
+        assert.equal(await owner.evaluate('Array.from(document.querySelectorAll(".modal input:not([type=tel])")).every(i=>!i.value)'),true);
+        await owner.evaluate('document.querySelector(".modal").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+        await owner.wait('!document.querySelector(".modal")','dismiss add member');
+        console.log('PASS mobile-first, no unauthorized autofill, original Add Member styles');
         await owner.evaluate('document.querySelector(".membership-requests summary").click()');
         await owner.wait('document.querySelector(".membership-requests input[name=code]")','Admin invitation form');
         await owner.close();
@@ -149,7 +168,7 @@ export async function verify(ctx){
     for(let i=0;i<12;i++)await add('fixture'+i);
     const replies=await Promise.all([1,2,3].map(async i=>{
         const email='race'+i+'@example.invalid';
-        await api(admin,'members',{name:'Concurrent',email,mobile:'0000000000',address:'Fixture',monthlyInstallment:100},202);
+        await api(admin,'members',{name:'Concurrent',globalId:'race'+i,email,mobile:'0000000000',address:'Fixture',monthlyInstallment:100},202);
         return fetch(origin+'/api/auth/complete',{method:'POST',headers:{'content-type':'application/json'},
             body:JSON.stringify({purpose:'invite',token:ctx.mail.last(email,'invite'),password,confirm:password})});
     }));

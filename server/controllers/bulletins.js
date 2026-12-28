@@ -31,21 +31,20 @@ export async function sendNotice(req,res){
         res.status(409).json({message:'Notice already sent'});
     }
 }
-async function collect(req){
+async function collect(req,history=false){
     const role=req.user.role,committee=scope(req);
     const global=req.app.get('publications')?.(role,committee)||[];
     const [reviews,notices]=await Promise.all([
         correctionNotices(req),
-        Notification.find({user:req.user._id,readAt:null,$or:[
-            {committee,type:{$in:['payment','loan','system']}},{committee:null,type:'system'}
-        ]}).sort({createdAt:-1,_id:1}).lean()
+        Notification.find({user:req.user._id,committee,...(history?{}:{readAt:null}),
+            type:{$in:['payment','loan','system']}}).sort({createdAt:-1,_id:1}).lean()
     ]);
     const items=[
         ...reviews,
         ...notices.map(n=>({id:String(n._id),kind:'committee',title:n.title,body:n.body,source:'P01',
             priority:2,createdAt:n.createdAt,updatedAt:n.updatedAt,revision:+n.updatedAt||1,state:'active',action:'read',
-            actor:n.sender?String(n.sender):'system'})),
-        ...global.map(({id,kind,title,body,theme,ribbon,details,start,end,revision,ui,createdAt,updatedAt,source,actor})=>
+            readAt:n.readAt,actor:n.sender?String(n.sender):'system'})),
+        ...global.filter(n=>n.kind==='promotion').map(({id,kind,title,body,theme,ribbon,details,start,end,revision,ui,createdAt,updatedAt,source,actor})=>
             ({id,kind,title,body,theme,ribbon,details,start,end,revision,ui,createdAt,updatedAt,source,actor,
                 priority:kind==='scc'?3:4,state:'active',action:kind==='scc'?'dismiss':'open'}))
     ].map(n=>({...n,product:'P01',committee:String(committee),roles:[role],target:String(req.user._id),end:n.end??null}));
@@ -53,19 +52,20 @@ async function collect(req){
     const seen=new Map(marks.map(m=>[m._id,m]));
     return items.map(n=>{
         const mark=seen.get(markKey(req,n));
-        return {...n,readAt:mark?.readAt??null,dismissedAt:mark?.dismissedAt??null};
+        return {...n,readAt:n.readAt??mark?.readAt??null,dismissedAt:mark?.dismissedAt??null};
     });
 }
 export async function feed(req,res){
     res.set('Cache-Control','private, no-store');
+    if(req.query.history==='1')return res.json({version,items:(await collect(req,true)).filter(n=>n.kind!=='promotion')});
     res.json({version,items:(await collect(req)).filter(n=>!n.dismissedAt)});
 }
 export async function acknowledge(req,res){
     const {id,revision,kind}=req.body||{};
     const n=(await collect(req)).find(x=>x.id===id&&x.revision===revision&&x.kind===kind);
-    if(!n||n.kind==='promotion'||n.canVote)return res.status(404).json({message:'Notification unavailable'});
+    if(!n||n.kind==='promotion')return res.status(404).json({message:'Notification unavailable'});
     const now=new Date();
-    await Mark.updateOne({_id:markKey(req,n)},{$setOnInsert:{readAt:now,dismissedAt:now}},{upsert:true});
+    await Mark.updateOne({_id:markKey(req,n)},{$setOnInsert:{readAt:now,...(n.canVote||n.canApply?{}:{dismissedAt:now})}},{upsert:true});
     if(kind==='committee')await Notification.updateOne({_id:id,user:req.user._id,readAt:null},{$set:{readAt:now}});
     res.json({read:true});
 }

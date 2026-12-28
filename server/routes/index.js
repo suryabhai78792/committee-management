@@ -16,10 +16,13 @@ import {parseStart} from '../controllers/committeeDates.js';
 import {inbox,sent,change} from '../controllers/memberships.js';
 import * as security from '../controllers/accountSecurity.js';
 import {identity} from '../controllers/identity.js';
+import {tickets} from '../controllers/support.js';
+import * as sharing from '../controllers/sharing.js';
 import {period} from '../controllers/accounting.js';
 import {createRealCommittee,realCapacity} from '../controllers/committeeQuota.js';
 
 const router = Router();
+import {roles} from '../controllers/authController.js';
 const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 
@@ -29,11 +32,18 @@ router.post('/auth/renew',securityLimit,asyncRoute(device.renew));
 router.post('/auth/pin',securityLimit,protect,asyncRoute(device.pin));
 router.post('/auth/pulse',protect,asyncRoute(device.pulse));
 router.post('/auth/forgot',securityLimit,asyncRoute(security.forgot));
+router.post('/auth/forgot-id',securityLimit,asyncRoute(security.forgotId));
 router.post('/auth/complete',securityLimit,asyncRoute(security.complete));
 router.post('/auth/change-password',securityLimit,protect,asyncRoute(security.passwordChange));
 router.post('/auth/verify-email',securityLimit,protect,asyncRoute(security.verification));
 router.post('/auth/logout', protect, asyncRoute(logout));
 router.get('/auth/me', protect, asyncRoute(me));
+router.get('/auth/roles',protect,asyncRoute(roles));
+router.post('/auth/share',securityLimit,protect,asyncRoute(sharing.grant));
+router.post('/auth/onboard',securityLimit,protect,asyncRoute(security.onboarding));
+for(const action of ['lookup','availability','link'])
+  router.post('/members/'+action,securityLimit,protect,scoped,allow('Admin'),asyncRoute(sharing[action]));
+router.post('/auth/roles',securityLimit,protect,asyncRoute(roles));
 router.get('/auth/sessions', protect, asyncRoute(listSessions));
 router.delete('/auth/sessions/:sessionId', protect, asyncRoute(revokeSession));
 router.get('/committees', protect, asyncRoute(async (req,res) => {
@@ -78,6 +88,8 @@ async function scoped(req,res,next) {
 }
 
 router.get('/committee', protect, scoped, asyncRoute(c.committeeInfo));
+router.get('/support',protect,scoped,allow('Admin','Member'),asyncRoute(tickets));
+router.post('/support',securityLimit,protect,scoped,allow('Admin','Member'),asyncRoute(tickets));
 router.get('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identity));
 router.post('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identity));
 router.get('/membership',protect,allow('Member'),asyncRoute(inbox));

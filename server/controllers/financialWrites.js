@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import {Notification} from '../models/index.js';
 import {postExpense} from './expenses.js';
 import {recordProfit} from './profitLedger.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -62,6 +63,8 @@ async function post(req,type,session){
         requireRule(electorate.length,'No eligible voters');
         await Approval.updateMany({...base,state:'open'},{$set:{state:'superseded'}},{session});
         const [request]=await Approval.create([{...base,amount:decimal(n),electorate,version:c.electorateVersion}],{session});
+        await Notification.insertMany(electorate.map(user=>({user,committee,type:'loan',
+            title:'Loan approval request',body:'₹'+decimal(n)+' · Review the pending action on Home.'})),{session});
         return {code:201,result:{requestId:request.id}};
     }
     if(type==='loan'){
@@ -71,6 +74,8 @@ async function post(req,type,session){
         const principal=Number(info.request.amount);
         const [loan]=await Loan.create([{...base,principal,approvalId:b.requestId,issuedAt:now,interestRate:policy(c,life.p).rate}],{session});
         await Transaction.create([{...audit,type:'loan',amount:principal,description:'Approved loan',resourceId:loan._id}],{session});
+        await Notification.create([{user:member,committee,type:'loan',title:'Approved loan issued',
+            body:'₹'+info.request.amount+' · '+c.name}],{session});
         return {code:201,result:{loan}};
     }
     requireRule(type==='deposit' && !info.paid,'Already collected');
@@ -105,6 +110,9 @@ async function post(req,type,session){
     }
     await Transaction.create([{...audit,type:'deposit',amount:Number(bill.minimum),resourceId:deposit._id,description:'Receipt '+id}],{session});
     await recordProfit(state,receipt);
+    await Notification.create([{user:member,committee,type:'payment',title:'Deposit confirmed',
+        body:['Receipt '+id,'Installment ₹'+bill.installment,'Repayment ₹'+allocation.repayment,
+            'Interest ₹'+decimal(interestPaid),'Fine ₹'+bill.fine,'Total ₹'+total].join(' · ')}],{session});
     await ActivityLog.create([{committee,actor:req.user._id,action:'deposit.saved',details:{member,...periodFields,id}}],{session});
     // Reconcile the new contribution weights inside the same snapshot before commit.
     const updated=await snapshot(c,session,now);

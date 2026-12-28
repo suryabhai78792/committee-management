@@ -56,15 +56,16 @@ export default function Login() {
           {busy ? <Label en="Signing in…"/> : <><LockKeyhole size={17} /> <Label en="Sign In"/></>}
         </button>
         <a href="/forgot-password">Forgot Password?</a>
+        <a href="/forgot-user-id">Forgot User ID?</a>
       </form>
     </div>
   );
 }
 
-export function Recovery(){
+export function Recovery({identity=false}){
   return <main className="login-wrap"><section className="login-card stack">
-    <h1>Forgot Password</h1>
-    <Forgot post={(url,data)=>api.post(url,data).then(r=>r.data)}/>
+    <h1>{identity?'Forgot User ID':'Forgot Password'}</h1>
+    <Forgot post={(url,data)=>api.post(identity?'/auth/forgot-id':url,data).then(r=>r.data)}/>
     <a href="/login">Return to sign in</a>
   </section></main>
 }

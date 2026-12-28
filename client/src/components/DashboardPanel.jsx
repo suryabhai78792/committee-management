@@ -6,6 +6,7 @@ import {ads,priorityItems} from './dashboardAds';
 import './dashboardPanel.css';
 import {BulletinContent,useBulletins} from './BulletinContent';
 import {DashboardSurface} from '../universal-ui/DashboardSurface';
+import NameRequest from './NameRequest';
 
 function Artwork({slide,open}){
     const src=(!open && slide.ribbon)||slide.image;
@@ -79,13 +80,15 @@ function Approval({item,onConfirmed}){
 
 export default function DashboardPanel({role}){
     const announcements=useBulletins();
+    const name=usePage('/committee/name-requests',{},role==='Member').data?.request;
     const query=usePage('/loans/overview',{},role==='Member');
     const [confirmed,remember]=useState([]);
     const ranked=priorityItems(role,query.data?.notices,announcements)
-        .filter(n=>n.kind!=='vote' || !confirmed.includes(n.id));
+        .filter(n=>n.kind==='vote'?!confirmed.includes(n.id):n.kind==='promotion'||n.canVote||n.canApply);
+    if(name&&!name.voted)ranked.unshift({id:name.id,kind:'name',title:'Committee Name Change'});
     return <DashboardSurface ranked={ranked} ads={ads} Artwork={Artwork}
         renderTitle={item=>item.kind==='vote'?<Label hi="ऋण स्वीकृति अनुरोध" en="Loan approval request"/>:item.title}
-        renderItem={item=>item.kind==='vote'
+        renderItem={item=>item.kind==='name'?<NameRequest admin={false}/>:item.kind==='vote'
             ?<Approval key={item.id} item={item} onConfirmed={id=>remember(ids=>[...ids,id])}/>
             :<BulletinContent key={item.id} item={item}/>}/>;
 }

@@ -1,28 +1,32 @@
 import {useSocket} from '../context/SocketContext';
+import {capabilities,whitePanel,listenAlerts,alertNew,enableAlerts} from '../universal-ui/nativeBridge';
 import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
 import {Avatar} from './MessageInfo';
 import {useLayoutEffect,useRef} from 'react';
 import {useCommittee} from '../context/CommitteeContext';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, UserCircle, Home, Wallet, Users, History, X, LogOut, Download, Settings, Clock, MessageCircle, CalendarDays } from 'lucide-react';
 import { useLocation, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 import { unreadLabel } from '../utils/messageReceipts.js';
-import { useMessages } from '../context/MessageContext';
+import {usePage} from '../services/queryKeys';
+import {SecurityForm} from '../universal-auth/Security';
+import api from '../services/api';
 
-function MessageBell({ receipts, open }) {
- const unread = useSyncExternalStore(receipts?.subscribe ?? noSubscription, receipts?.unread ?? noCount);
+function MessageBell({ open }) {
+ const items=usePage('/bulletins',{history:'1'}).data?.items;
+ const previous=useRef(null);
+ useEffect(()=>{previous.current=alertNew(previous.current,items)},[items]);
+ const unread=items?.filter(n=>!n.readAt).length||0;
  const label = unreadLabel(unread);
  return <button onClick={open} style={{ position: 'relative' }}
-   aria-label={label ? 'Messages, ' + label + ' unread' : 'Messages'}><Bell/>{label && <span aria-live="polite" style={{position:'absolute',right:-4,top:-4,
+   aria-label={label ? 'Notifications, ' + label + ' unread' : 'Notifications'}><Bell/>{label && <span aria-live="polite" style={{position:'absolute',right:-4,top:-4,
    background:'#b91c1c',color:'white',fontSize:11,borderRadius:10,padding:'2px 5px'}}>{label}</span>}</button>;
 }
 
-const noSubscription = () => () => {};
-const noCount = () => null;
 
 function MobileClock({mode,now}){
  const ref=useRef(null);
@@ -34,7 +38,16 @@ function MobileClock({mode,now}){
      for(const line of box.querySelectorAll('.date-label,b')){
        line.style.fontSize='';
        const size=parseFloat(getComputedStyle(line).fontSize);
-       if(line.scrollWidth>line.clientWidth)line.style.fontSize=(size*line.clientWidth/line.scrollWidth)+'px';
+       if(capabilities().platform==='android'){
+         const range=document.createRange();
+         range.selectNodeContents(line);
+         const available=line.clientWidth-4;
+         for(let i=0;i<5&&available>0;i++){
+           const width=range.getBoundingClientRect().width;
+           if(width<=available)break;
+           line.style.fontSize=(parseFloat(getComputedStyle(line).fontSize)*available/width-.05)+'px';
+         }
+       }else if(line.scrollWidth>line.clientWidth)line.style.fontSize=(size*line.clientWidth/line.scrollWidth)+'px';
      }
    }
    const observer=new ResizeObserver(fit);
@@ -42,7 +55,7 @@ function MobileClock({mode,now}){
    fit();
    return ()=>observer.disconnect();
  },[date,now.getHours()]);
- return <span className="mobile-time" ref={ref}><span className="date-label">{date}</span><b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>;
+ return <span className="mobile-time" data-platform={capabilities().platform} ref={ref}><span className="date-label">{date}</span><b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>;
 }
 
 export default function Layout() {
@@ -50,7 +63,6 @@ export default function Layout() {
  const {mode}=useLanguage();
  const {pathname}=useLocation();
  const selection = useCommittee();
- const feed = useMessages();
  const {user,logout}=useAuth(), nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false);
  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000); return ()=>clearInterval(t)},[]);
  const admin=user?.role==='Admin';
@@ -66,7 +78,7 @@ export default function Layout() {
    function key(e){
      if(e.key==='Escape')setDrawer(false);
      if(e.key!=='Tab')return;
-     const items=panel.querySelectorAll('button,select');
+     const items=[...panel.querySelectorAll('button,select,input,summary')].filter(el=>el.getClientRects().length);
      const first=items[0],last=items[items.length-1];
      if(e.shiftKey?document.activeElement===first:document.activeElement===last){
        e.preventDefault();
@@ -76,6 +88,9 @@ export default function Layout() {
    document.addEventListener('keydown',key);
    return ()=>{document.removeEventListener('keydown',key);previous?.focus()};
  },[drawer]);
+ useLayoutEffect(()=>{if(drawer)return whitePanel(()=>setDrawer(false))},[drawer]);
+ useEffect(()=>setDrawer(false),[pathname]);
+ useEffect(()=>listenAlerts(()=>nav('/notifications')),[nav]);
  async function signout(){await logout();nav('/login')}
  return <div className="app-shell">
    <header className="topbar">
@@ -86,7 +101,7 @@ export default function Layout() {
        <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/><Avatar name={user.name}/></button>
        <MobileClock mode={mode} now={now}/>
        <span className="local-clock"><span>{now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span> | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>
-       <MessageBell receipts={feed?.receipts} open={()=>nav('/messages')}/>
+       <MessageBell open={()=>{void enableAlerts();nav('/notifications')}}/>
      </div>
 
    </header>
@@ -103,6 +118,7 @@ export default function Layout() {
      <aside className="drawer universal-profile" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
        <div className="drawer-top identity"><Avatar name={user.name}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
          <b>{user.name}</b>{user.email && <small>{user.email}</small>}
+         {user.globalId&&<small>Global User ID · {user.globalId}</small>}
 
          <div className="profile-committee">{selection.list?.find(c=>c._id===selection.id)?.name}</div>
          <small>{user.role}</small>
@@ -110,6 +126,11 @@ export default function Layout() {
        {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
          <Icon size={19}/><Label hi={hi} en={label}/>
        </button>)}
+       {!user.globalId&&<details><summary>Complete account setup</summary>
+         <SecurityForm title="Send setup link" fields={[['globalId','User ID ending in @spiriti.com','text'],
+            ['email','Recovery email','email'],['currentPassword','Current password']]}
+            submit={v=>api.post('/auth/onboard',v).then(r=>r.data)}/>
+       </details>}
 
        <button className="logout" onClick={signout}><LogOut size={18}/><Label hi="लॉग आउट" en="Logout"/></button>
      </aside>

@@ -24,6 +24,7 @@ test('mutation dependencies include repayments through deposits, reports and sco
     assert.ok(!matchesChange(key('/deposits',{year:2025,month:12}),event));
     for(const path of ['/members','/bulletins','/committee'])assert.ok(!matchesChange(key(path),event));
     assert.ok(matchesChange(key('/bulletins'),{resource:'notifications'}));
+    for(const resource of ['deposits','loans'])assert.ok(matchesChange(key('/bulletins',{history:'1'}),{resource}));
     assert.ok(matchesChange(key('/summary'),{resource:resourceFor('/corrections/x/apply',true)}));
     assert.ok(matchesChange(key('/committee/expenses'),{resource:resourceFor('/committee/expenses')}));
     assert.ok(matchesChange(key('/members/u'),{resource:'members'}));

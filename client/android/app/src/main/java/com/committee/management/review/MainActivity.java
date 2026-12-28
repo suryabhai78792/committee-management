@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         EdgeToEdge.enable(this);
         registerPlugin(ReviewStatusBar.class);
+        registerPlugin(CommitteeAlerts.class);
         super.onCreate(savedInstanceState);
     }
 }

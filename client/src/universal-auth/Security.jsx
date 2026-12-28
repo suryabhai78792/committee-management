@@ -34,13 +34,13 @@ export const PinSetup=({save,exists})=><SecurityForm title={exists?'Change M-PIN
 export const Forgot=({post})=><SecurityForm title="Send recovery link" fields={[[ 'email','Registered email','email']]} submit={v=>post('/auth/forgot',v)}/>;
 export function LinkAction({link,post,leave}){
     const [purpose,token]=link.split('.');
-    const titles={reset:'Reset password',invite:'Activate account',verify:'Verify email',old:'Approve email change',next:'Verify new email'};
+    const titles={onboard:'Verify email and activate Global User ID',identify:'Email my User ID',reset:'Reset password',invite:'Activate account',verify:'Verify email',old:'Approve email change',next:'Verify new email'};
     return <main className="login-wrap"><section className="login-card stack">
         <h2>{titles[purpose]||'Invalid link'}</h2>
         {titles[purpose]&&<SecurityForm title={titles[purpose]} fields={['invite','reset'].includes(purpose)?password:[]}
             submit={async values=>{
                 const result=await post('/auth/complete',{purpose,token,...values});
-                return {message:result.message||(result.id?'Activated. Permanent User ID: '+result.id:'Confirmed. Sign in again.')};
+                return {message:result.message||(result.id?'Activated. User ID: '+(result.globalId||result.id):'Confirmed. Sign in again.')};
             }}/>}
         <button onClick={leave}>Return to sign in</button>
     </section></main>;

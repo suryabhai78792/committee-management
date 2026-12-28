@@ -67,7 +67,8 @@ export async function identity(req,res){
                 if(!row)reject();
                 account=row.account;
             }
-            if(!await User.findOneAndUpdate({_id:account,role:'Member'},{$inc:{identityVersion:1}},{session}))reject();
+            if(!await User.findOneAndUpdate({_id:account,accountRef:{$exists:false},
+                $or:[{role:'Member'},{role:'Admin',sharedLogin:true,active:true}]},{$inc:{identityVersion:1}},{session}))reject();
             if(action==='cancel'&&admin&&row.author===actor&&row.origin===committee){
                 row.state='cancelled';
             }else{
@@ -86,6 +87,7 @@ export async function identity(req,res){
                     else if(action==='apply'&&admin&&row.author===actor&&row.origin===committee&&approved(groups,row.votes,row.consent)){
                         for(const g of groups)await User.updateOne({_id:g.member,committee:g.committee,active:true},
                             {$set:row.proposal},{session,runValidators:true});
+                        await User.updateOne({_id:account,role:'Admin',sharedLogin:true},{$set:row.proposal},{session,runValidators:true});
                         row.state='applied';row.appliedAt=new Date();
                     }else reject();
                 }

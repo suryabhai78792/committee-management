@@ -1,9 +1,20 @@
 
 import { defineConfig } from 'vite';
+import {readFileSync} from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const packages=JSON.parse(readFileSync(new URL('./package-lock.json',import.meta.url),'utf8')).packages;
+const licenses=Object.keys(packages[''].dependencies).map(name=>{
+  const entry=packages['node_modules/'+name];
+  return [name,entry.version,entry.license];
+});
+const revision=process.env.RENDER_GIT_COMMIT||process.env.UIR_BUILD_ID||'';
 export default defineConfig({
+  define:{
+    __APP_BUILD__:JSON.stringify(/^[a-f0-9]{7,64}$/i.test(revision)?revision:'Local build'),
+    __APP_LICENSES__:JSON.stringify(licenses)
+  },
   plugins: [
     react(),
 
