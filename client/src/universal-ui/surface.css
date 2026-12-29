@@ -96,7 +96,8 @@
 .topline .mobile-time[data-platform="android"] {
     -webkit-text-size-adjust:100%;
     text-size-adjust:100%;
-    --clock-gap:4px;
+    /* Keep both text edges equally inset as the shared header scales. */
+    --clock-gap:calc(32 * var(--unit));
 }
 .topline .mobile-time[data-platform="android"] > * {
     min-width:0;

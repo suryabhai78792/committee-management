@@ -17,6 +17,7 @@ export async function review(page,role,out){
     await wait('document.querySelector(".dash-panel")','Home');
     await cmd('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14; Test; wv) AppleWebKit/537.36 Version/4.0 Chrome/132.0 Mobile Safari/537.36'});
     await read(`(()=>{
+        window.Capacitor={getPlatform:()=>'android',isNativePlatform:()=>true};
         const original=Date.prototype.toLocaleDateString;
         Date.prototype.toLocaleDateString=function(locale,options){
             return original.call(options?.weekday==='long'?new Date(2026,8,30,12):this,locale,options);

@@ -1,6 +1,6 @@
 import {useSocket} from '../context/SocketContext';
 import {isHomeReport} from '../pages/Home';
-import {capabilities,whitePanel,listenAlerts,alertNew,enableAlerts} from '../universal-ui/nativeBridge';
+import {whitePanel,listenAlerts,alertNew,enableAlerts} from '../universal-ui/nativeBridge';
 import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
@@ -33,8 +33,9 @@ function MessageBell({open,unread}){
 
 function MobileClock({mode,now}){
  const ref=useRef(null);
- // A hosted WebView can render before the Capacitor platform adapter is available.
- const android=capabilities().platform==='android'||/Android.*; wv\)/i.test(navigator.userAgent);
+ // Hosted review builds receive the injected Capacitor bridge without the local plugin adapter.
+ const bridge=window.Capacitor;
+ const android=bridge?.isNativePlatform?.()===true&&bridge.getPlatform?.()==='android';
  const date=now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  useLayoutEffect(()=>{
    const box=ref.current;
@@ -47,12 +48,15 @@ function MobileClock({mode,now}){
          const css=getComputedStyle(line);
          const range=document.createRange();
          range.selectNodeContents(line);
+         // Use rendered advances including fallback glyphs and WebView text scaling.
          const available=line.getBoundingClientRect().width-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
              -parseFloat(css.borderRightWidth)-1;
+         let requested=size;
          for(let i=0;i<8&&available>0;i++){
            const width=range.getBoundingClientRect().width;
            if(width<=available)break;
-           line.style.fontSize=(parseFloat(css.fontSize)*available/width-.1)+'px';
+           requested=requested*available/width-.1;
+           line.style.fontSize=requested+'px';
          }
        }else if(line.scrollWidth>line.clientWidth)line.style.fontSize=(size*line.clientWidth/line.scrollWidth)+'px';
      }
@@ -60,6 +64,8 @@ function MobileClock({mode,now}){
    const observer=new ResizeObserver(fit);
    observer.observe(box);
    if(android){
+     // Font scaling can change a line's height without changing the grid width.
+     for(const line of box.children)observer.observe(line);
      document.fonts?.addEventListener('loadingdone',fit);
      window.visualViewport?.addEventListener('resize',fit);
    }

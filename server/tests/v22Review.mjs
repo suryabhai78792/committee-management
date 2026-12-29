@@ -43,6 +43,11 @@ export async function verify(ctx){
         await Committee.updateOne({_id:group.id},{$set:{duration:1,startedAt:new Date(Date.UTC(Math.floor(start/12),start%12,5)),
             dueDay:5,financeRevision:0,electorateVersion:0,openingCash:0,liabilities:0,policies:[{from:start,rate:2,daily:10}]}});
         await User.updateOne({_id:member.id},{$set:{monthlyInstallment:125}});
+        if(process.argv.includes('--v17')){
+            const {review}=await import('./v17Review.mjs');
+            for(const auth of [a,b])await review(await device(auth,true),auth.user.role,out);
+            return;
+        }
         if(process.argv.includes('--v16')){
             const {review}=await import('./v16Review.mjs');
             await User.create({committee:group.id,role:'Member',active:false,name:'Former',
@@ -55,6 +60,7 @@ export async function verify(ctx){
             await page.wait('document.querySelector(".dash-panel .ad-face")','animated slides');
             if(process.argv.includes('--uir14')){
                 // Exercise the WebView layout effect as well as CSS, before the clock mounts.
+                await page.evaluate('window.Capacitor={getPlatform:()=>"android",isNativePlatform:()=>true};true');
                 await page.cmd('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (Linux; Android 14; Test; wv) AppleWebKit/537.36 Version/4.0 Chrome/132.0 Mobile Safari/537.36'});
                 await page.evaluate('document.querySelector(".bottom-nav a[href=\\\"/history\\\"]").click()');
                 await page.wait('!document.querySelector(".topbar")','leave Home');
