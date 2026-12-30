@@ -39,6 +39,9 @@ export function useSynchronization(client,scope) {
         }
         const reconnect=data=>{if(data?.committeeId===scope[4] && data.userId===scope[1] && data.role===scope[2])mark()};
         const hint=data=>{if(data)mark(data)};
+        const recover=()=>{if(!document.hidden)mark()};
+        window.addEventListener('committee:connected',recover);
+        document.addEventListener('visibilitychange',recover);
         socket?.on('data:changed',hint);
         socket?.on('socket:ready',reconnect);
         confirmed.current=row=>mark({committeeId:scope[4],eventId:'confirmed:'+row.id,resource:resourceFor(row.path,true)});
@@ -53,6 +56,8 @@ export function useSynchronization(client,scope) {
         });
         return ()=>{
             live=false;
+            window.removeEventListener('committee:connected',recover);
+            document.removeEventListener('visibilitychange',recover);
             clearTimeout(timer);
             pending.clear();
             confirmed.current=null;

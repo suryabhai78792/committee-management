@@ -24,6 +24,7 @@ import {
 } from './context/SocketContext';
 
 import Layout from './components/Layout';
+import {Connection} from './universal-ui/FastShell';
 
 import Login,{Recovery} from './pages/Login';
 
@@ -248,7 +249,7 @@ export default function App() {
 
     return (
 
-        <LanguageProvider><AuthProvider>
+        <LanguageProvider><Connection/><AuthProvider>
 
             <CommitteeProvider><SocketProvider>
 

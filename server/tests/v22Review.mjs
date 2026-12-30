@@ -43,6 +43,12 @@ export async function verify(ctx){
         await Committee.updateOne({_id:group.id},{$set:{duration:1,startedAt:new Date(Date.UTC(Math.floor(start/12),start%12,5)),
             dueDay:5,financeRevision:0,electorateVersion:0,openingCash:0,liabilities:0,policies:[{from:start,rate:2,daily:10}]}});
         await User.updateOne({_id:member.id},{$set:{monthlyInstallment:125}});
+        if(process.argv.includes('--fast')){
+            const {review,sync}=await import('./fastReview.mjs');
+            if(!process.argv.includes('--baseline'))await sync(ctx);
+            for(const auth of [a,b])await review(await device(auth,true),auth.user.role);
+            return;
+        }
         if(process.argv.includes('--v17')){
             const {review}=await import('./v17Review.mjs');
             for(const auth of [a,b])await review(await device(auth,true),auth.user.role,out);
@@ -347,9 +353,9 @@ export async function verify(ctx){
                 ];
                 for(const [index,expected] of groups.entries()){
                     await page.evaluate('document.querySelectorAll(".settings-page nav a")['+index+'].click()');
-                    await page.wait('document.querySelector(".settings-page h2 a")','category');
+                    await page.wait('location.pathname.startsWith("/settings/") && document.querySelector(".route-bar [aria-label=Back]") && document.querySelector(".settings-page h2").textContent!=="Settings"','category');
                     assert.deepEqual(await page.evaluate(menu),expected);
-                    await page.evaluate('document.querySelector(".settings-page h2 a").click()');
+                    await page.evaluate('document.querySelector(".route-bar [aria-label=Back]").click()');
                     await page.wait('location.pathname==="/settings"','back');
                 }
                 console.log('PASS notifications, messaging link, Settings allowlists',auth.user.role);

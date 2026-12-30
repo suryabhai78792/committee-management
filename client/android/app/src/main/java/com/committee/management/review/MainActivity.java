@@ -11,5 +11,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReviewStatusBar.class);
         registerPlugin(CommitteeAlerts.class);
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
     }
 }

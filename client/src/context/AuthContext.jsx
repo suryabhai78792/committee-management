@@ -10,6 +10,8 @@ import {
 
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
+import {LockedShell} from '../universal-ui/FastShell';
+import {purgePages} from '../services/pageVault';
 import { validateLogin } from '../utils/loginFeedback.js';
 
 import {
@@ -20,7 +22,7 @@ import {
 const AuthContext = createContext(null);
 
 import {credentials,currentToken} from '../universal-auth/vault';
-import {SecurityForm,PinSetup,LinkAction} from '../universal-auth/Security';
+import {PinSetup,LinkAction} from '../universal-auth/Security';
 
 const sid='committee_session_id';
 const serial=fn=>navigator.locks?navigator.locks.request('ua-session',fn):fn();
@@ -41,6 +43,7 @@ export function AuthProvider({children}){
     },[client]);
     const clearAuth=useCallback(()=>{
         localStorage.removeItem(sid);
+        purgePages();
         for(const k of Object.keys(sessionStorage))if(k.startsWith('selection:'))sessionStorage.removeItem(k);
         reset();
     },[reset]);
@@ -62,6 +65,8 @@ export function AuthProvider({children}){
                 reset({locked:true});
                 if(typeof pin==='string')throw e;
             }else if(e.response?.status===401)clearAuth();
+            else if(typeof pin==='string')throw e;
+            else if(localStorage.getItem(sid))reset({locked:true});
             else reset({authError:'Connect to verify this session.'});
         }
     },[install,reset,clearAuth]);
@@ -134,10 +139,11 @@ export function AuthProvider({children}){
         try{await post('/auth/logout',{})}finally{clearAuth()}
     }
     if(link)return <LinkAction link={link} post={post} leave={()=>location.replace('/login')}/>;
-    if(state.locked||state.enroll)return <main className="login-wrap"><section className="login-card stack">
-        <h2>{state.enroll?'Set up App Lock':'App locked'}</h2>
+    if(state.locked||(state.loading&&localStorage.getItem(sid)))return <LockedShell unlock={restoreSession} leave={clearAuth}/>;
+    if(state.enroll)return <main className="login-wrap"><section className="login-card stack">
+        <h2>Set up App Lock</h2>
         {state.enroll&&state.user?.globalId&&<p>Enter your existing global MPIN or create one on first setup. Forgot Password resets your MPIN.</p>}
-        {state.enroll?<PinSetup save={savePin}/>:<SecurityForm title="Unlock" fields={[[ 'pin','M-PIN','pin']]} submit={v=>restoreSession(v.pin)}/>}
+        <PinSetup save={savePin}/>
         <button onClick={clearAuth}>Forgot M-PIN? Sign in again</button>
     </section></main>;
     return <AuthContext.Provider key={state.user?.role} value={{...state,login,logout,clearAuth,restoreSession,savePin,lock,switchRole}}>{children}</AuthContext.Provider>;

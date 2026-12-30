@@ -55,7 +55,6 @@ function ReceiptHistory(){
         <CorrectionRequest key={current._id} record={current}/>
     </div></LanguageScope>;
     return <div className="stack">
-        <h2><Label en="History"/></h2>
         {user.role==='Member' && <ProfitHistory items={summary.data?.dashboard?.member?.profitHistory}/>}
         <ManualBook/>
         <ExpenseHistory/>

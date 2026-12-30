@@ -1,11 +1,14 @@
 // Credentials and non-exportable data key live only in this tab's JS realm.
 let access=null,key=null;
+let account;
+export const currentAccount=()=>account;
 export const currentToken=()=>access;
 export function storageGuard(current=()=>true){
     const local=key;
     return ()=>!!local && key===local && current();
 }
 export function credentials(data){
+    account=data?.user?.id;
     access=data?.token||null;
     key=data?.storageKey?crypto.subtle.importKey('raw',Uint8Array.from(atob(data.storageKey),c=>c.charCodeAt(0)),
         'AES-GCM',false,['encrypt','decrypt']):null;

@@ -119,7 +119,6 @@ export default function Deposit(){
         <div className="page-title flex flex-col items-start gap-3">
             <div className="relative flex w-full items-center justify-between">
                 <small><Label hi="मासिक रजिस्टर" en="Monthly register"/></small>
-                <h2 className="absolute left-1/2 -translate-x-1/2"><Label en="Deposit"/></h2>
             </div>
             {!show&&<div className="flex w-full items-center justify-between">
                 {user.role==='Admin'&&<button className="inline-flex items-center gap-1.5 rounded-md w-32 justify-center bg-gray-200 px-3 py-1.5 text-xs font-medium text-violet-700 transition hover:bg-gray-300" data-action="expense" aria-expanded={expense} onClick={()=>toggle(!expense)}><ReceiptText size={15}/>Expense</button>}

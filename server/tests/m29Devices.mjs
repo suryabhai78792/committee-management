@@ -116,8 +116,11 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
             await cmd('Page.navigate', { url: origin + (scenario ? '/' : user ? '/messages' : '/login') });
             if(!user&&process.argv.includes('--v22'))await wait('document.querySelector(".login-card input")','guest');
             else if(process.argv.includes('--membership') || process.argv[4]==='Quota' || (process.argv[4]==='CFD13'&&!process.argv.includes('--ua')&&user?.pinSet)){
-                await wait('document.querySelector("input[name=pin], .resource-capacity, main.page")','authenticated fixture');
-                if(await evaluate('document.body.innerText.includes("App locked")')){
+                await wait('document.querySelector(".use-pin, input[name=pin], .resource-capacity, main.page")','authenticated fixture');
+                if(await evaluate('!!document.querySelector(".use-pin")')){
+                    await evaluate('document.querySelector(".use-pin").click()');
+                }
+                if(await evaluate('!!document.querySelector("input[name=pin]")')){
                     await evaluate('document.querySelector("input[name=pin]").focus()');
                     await cmd('Input.insertText',{text:'493681'});
                     await evaluate('document.querySelector(".login-card form").requestSubmit()');
@@ -127,7 +130,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                 if(process.argv.includes('--installment-lock')&&user.user.role==='Admin')await wait('document.querySelector(".resource-capacity")','quota form');
             }
             else if(process.argv[4]==='Quota'||(process.argv.includes('--installment-lock') && user?.user?.role==='Admin'))await wait('document.querySelector(".resource-capacity")','quota form');
-            else if(process.argv.includes('--ua') && process.argv.includes('--browser'))await wait('document.querySelector(".login-card input, .welcome, main.page")','UA initial page');
+            else if(process.argv.includes('--ua') && process.argv.includes('--browser'))await wait('document.querySelector(".use-pin, .login-card input, .welcome, main.page")','UA initial page');
             else await wait(['CFD','CFD13'].includes(process.argv[4]) ? 'document.querySelector(".welcome, main.page .stack .section-head")' : scenario ? 'document.querySelector(\'select[aria-label=Committee]\')' : user ? 'document.querySelector(".chat-compose input")' : 'document.querySelector(".login-card input")', 'initial page');
             const write = async text => {
                 await evaluate('document.querySelector(".chat-compose input").focus()');
@@ -139,7 +142,8 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                 { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
             async function restart(){
                 const stopped=once(proc,'exit');
-                await call('Browser.close');
+                // Chrome may close the debugging transport before sending the acknowledgement.
+                await Promise.race([call('Browser.close'),stopped]);
                 await stopped;
                 return launch(null,mobile,profile);
             }

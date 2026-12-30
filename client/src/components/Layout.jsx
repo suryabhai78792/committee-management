@@ -4,6 +4,7 @@ import {whitePanel,listenAlerts,alertNew,enableAlerts} from '../universal-ui/nat
 import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
+import RouteHeader from '../universal-ui/RouteHeader';
 import {Avatar} from './MessageInfo';
 import {useLayoutEffect,useRef} from 'react';
 import {useCommittee} from '../context/CommitteeContext';
@@ -133,8 +134,8 @@ export default function Layout() {
      </div>
 
    </header>}
+   {!home&&<RouteHeader key={pathname+search} role={user.role}/>}
    <main className="page">
-     {!ready && <p role="status"><Label hi="कनेक्शन की प्रतीक्षा है। जानकारी पुरानी हो सकती है।" en="Offline or reconnecting · data may be stale"/></p>}
      <PaymentStatus/><LanguageScope kind={["/settings","/download","/activity"].includes(pathname)?"en":"both"}><Outlet/></LanguageScope>
    </main>
    <nav className="bottom-nav" aria-label="Main">

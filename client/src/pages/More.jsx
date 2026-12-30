@@ -5,8 +5,8 @@ import {LanguageSetting} from '../components/Language';
 import ResourceCapacity from '../components/ResourceCapacity';
 import MembershipRequests from '../components/MembershipRequests';
 import {PinSetup} from '../universal-auth/Security';
-import {Link,Navigate,useParams,useNavigate,useLocation} from 'react-router-dom';
-import {ChevronRight,ArrowLeft,UserRound,Users,Smartphone,KeyRound,Monitor,Wallet,
+import {Link,Navigate,useParams} from 'react-router-dom';
+import {ChevronRight,UserRound,Users,Smartphone,KeyRound,Monitor,Wallet,
   Repeat,PenLine,Calendar,Percent,Info,Languages,LifeBuoy,Shield} from 'lucide-react';
 import {Support} from './Support';
 import {version} from '../../package.json';
@@ -118,7 +118,7 @@ function CommitteeNotice(){
   </Expandable>;
 }
 
-function settings(admin){
+export function settings(admin){
     return [
         ['account','Account Settings',UserRound,'Role, MPIN and devices',[
             ['switch','Switch Account',Repeat],['pin','Set / Change MPIN',KeyRound],
@@ -168,7 +168,6 @@ function Accounts(){
 }
 export function SettingsPage(){
     const auth=useAuth(),selection=useCommittee();
-    const navigate=useNavigate(),location=useLocation();
     const admin=auth.user.role==='Admin';
     const root=settings(admin);
     const path=useParams()['*']||'';
@@ -199,9 +198,7 @@ export function SettingsPage(){
         }
     }
     return <section className="stack settings-page">
-        <h2>{group&&<Link aria-label="Back" to={option?'/settings/'+name:'/settings'} replace
-            onClick={event=>{if(location.state?.fromSettings){event.preventDefault();navigate(-1)}}}><ArrowLeft/></Link>}
-            {option?.[1]||group?.[1]||'Settings'}</h2>
+        <h2>{option?.[1]||group?.[1]||'Settings'}</h2>
         {option?destination():<nav className="card">{(group?.[4]||root).map(([id,title,Icon,description])=>
             <Link key={id} state={{fromSettings:true}} to={'/settings/'+(group?name+'/':'')+id}>
                 <Icon/><span>{title}{description&&<small>{description}</small>}</span><ChevronRight/>

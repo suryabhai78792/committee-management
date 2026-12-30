@@ -42,7 +42,14 @@ export function subscribeActivity(callback,host=adapter){
     const listener=host.App.addListener('appStateChange',e=>active&&callback(e.isActive)).catch(()=>null);
     return ()=>{active=false;void listener.then(handle=>handle?.remove()).catch(()=>{})};
 }
+export function connectionIcons(active,host=adapter){
+    if(!capabilities(host).bars)return;
+    host.connection=active;
+    paint(host,host.panel?'LIGHT':host.style);
+    return ()=>{host.connection=false;paint(host,host.panel?'LIGHT':host.style)};
+}
 function paint(host,style){
+    if(host.connection)style='DARK';
     const request=host.icons
         ?host.icons.setIcons({darkIcons:style==='LIGHT'})
         :host.SystemBars.setStyle({bar:host.SystemBarType.StatusBar,style});
@@ -58,7 +65,7 @@ export function whitePanel(close,host=adapter){
     const stop=bars?subscribeActivity(active=>{
         if(active&&open)paint(host,'LIGHT');
     },host):()=>{};
-    const back=lifecycle&&host.App.addListener('backButton',()=>open&&close()).catch(()=>null);
+    const back=lifecycle&&close&&host.App.addListener('backButton',()=>open&&close()).catch(()=>null);
     return ()=>{
         if(!open)return;
         open=false;

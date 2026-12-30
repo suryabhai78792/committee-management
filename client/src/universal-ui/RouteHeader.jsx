@@ -1,0 +1,75 @@
+import {useLayoutEffect,useRef,useState} from 'react';
+import {useLocation,useNavigate} from 'react-router-dom';
+import {ArrowLeft,CircleHelp,X} from 'lucide-react';
+import {Label} from '../components/Language';
+import {ProgressLine} from './FastShell';
+import {whitePanel} from './nativeBridge';
+import {settings} from '../pages/More';
+
+const primary={'/deposit':'Deposit','/members':'Members','/history':'History'};
+const topics={
+    Deposit:['Choose a member and month. Check the amounts before submitting.','सदस्य और महीना चुनें। जमा करने से पहले राशि जाँचें।'],
+    Members:['Select a member to see their details.','विवरण देखने के लिए सदस्य चुनें।'],
+    History:['Review recorded transactions and open the relevant entry.','लेनदेन की सूची में संबंधित प्रविष्टि खोलें।'],
+    Downloads:['Choose the records and file format to download.','रिकॉर्ड और फ़ाइल का प्रकार चुनें।'],
+    Activity:['Review recent committee activity.','समिति की हाल की गतिविधियाँ देखें।'],
+    Notifications:['Open an update to review its details.','विवरण के लिए सूचना खोलें।'],
+    Reports:['Review the selected report. Use Back to return to its parent.','चुनी हुई रिपोर्ट देखें। पिछली स्क्रीन के लिए वापस जाएँ।'],
+    Settings:['Select an option to review your preferences. Use Help & Support for assistance.','अपनी सेटिंग चुनें। सहायता के लिए Help & Support खोलें।']
+};
+// Populate by exact route and role with reviewed {title,description,url} entries only.
+const tutorials=new Map();
+
+function Help({title,topic,context,close}){
+    const ref=useRef(null);
+    useLayoutEffect(()=>{
+        const dialog=ref.current;
+        dialog.showModal();
+        return ()=>dialog.close();
+    },[]);
+    const [en,hi]=topics[topic];
+    const video=tutorials.get(context);
+    return <dialog ref={ref} className="page-help" onCancel={close} aria-labelledby="help-title">
+        <button aria-label="Close help" onClick={close}><X/></button>
+        <h2 id="help-title">{title} Help</h2>
+        <p><Label en={en} hi={hi}/></p>
+        {video&&URL.canParse?.(video.url)&&new URL(video.url).protocol==='https:'?
+            <><a href={video.url} target="_blank" rel="noopener noreferrer">{video.title}</a><p>{video.description}</p></>:
+            <p><Label en="No tutorial available yet." hi="अभी कोई ट्यूटोरियल उपलब्ध नहीं है।"/></p>}
+    </dialog>;
+}
+
+export default function RouteHeader({role}){
+    const {pathname,state,search}=useLocation(),navigate=useNavigate();
+    const [help,show]=useState(false);
+    const page=pathname.replace(/\/$/,'');
+    const topic=primary[page]||({'/download':'Downloads','/activity':'Activity','/notifications':'Notifications','':'Reports'}[page]||'Settings');
+    const params=new URLSearchParams(search);
+    const report=topic==='Reports'?params.get('report'):null;
+    const [,,group,option]=page.split('/');
+    const menu=topic==='Settings'&&settings(role==='Admin').find(row=>row[0]===group);
+    const title=menu?.[4]?.find(row=>row[0]===option)?.[1]||menu?.[1]||
+        ({finance:'Monthly Financial Details',loans:'Monthly Loan Details',members:'Member-wise Financial Details',
+          transactions:'Loan transactions',expenses:'Committee Expense Details',distribution:'Committee Balance Distribution'}[report])||topic;
+    function back(){
+        if(help)return show(false);
+        if(page.startsWith('/settings/')){
+            if(state?.fromSettings&&history.state?.idx>0)return navigate(-1);
+            return navigate(page.slice(0,page.lastIndexOf('/')),{replace:true});
+        }
+        if(report==='transactions'||report==='members'){
+            params.set('report',report==='transactions'?'loans':'finance');
+            return navigate('/?'+params,{replace:true});
+        }
+        navigate('/',{replace:true});
+    }
+    useLayoutEffect(()=>whitePanel(help||!primary[page]?back:null),[help,page,search,state]);
+    return <>
+        <header className="route-bar">
+            {primary[page]?<h1>{topic}</h1>:<button aria-label="Back" onClick={back}><ArrowLeft/></button>}
+            <button aria-label={title+' help'} onClick={()=>show(true)}><CircleHelp/></button>
+        </header>
+        <ProgressLine/>
+        {help&&<Help title={title} topic={topic} context={JSON.stringify([role,page,report])} close={()=>show(false)}/>}
+    </>;
+}

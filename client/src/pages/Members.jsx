@@ -151,7 +151,6 @@ export default function Members() {
 
         <div>
           <small><Label en="Committee members"/></small>
-          <h2><Label en="Members"/></h2>
         </div>
 
         <button

@@ -1,4 +1,4 @@
-import {usePage,useScope} from '../services/queryKeys';
+import {usePage,useScope,cachedPage} from '../services/queryKeys';
 import {useQueryClient} from '@tanstack/react-query';
 import {Label,useLanguage} from '../components/Language';
 import {Wallet,Landmark,Coins,User,Calendar,HandCoins} from 'lucide-react';
@@ -11,6 +11,7 @@ import {Link,useSearchParams} from 'react-router-dom';
 import {Report,Metrics,amount} from './FinancialReport';
 import DailyCollection from '../components/DailyCollection';
 import DashboardPanel from '../components/DashboardPanel';
+import {ProgressLine} from '../universal-ui/FastShell';
 import Distribution from './Distribution';
 import {FinancialCalculation} from '../components/FinancialCalculation';
 import {paymentWindow} from '../utils/paymentWindow';
@@ -121,6 +122,16 @@ export default function Home(){
     const client=useQueryClient();
     const scope=useScope();
     const {id}=useCommittee();
+    const [preview,restore]=useState(null);
+    const identity=JSON.stringify(scope);
+    useEffect(()=>{
+        if(report||summary.data||summary.isError)return;
+        let active=true;
+        void cachedPage(scope,'/summary',{},()=>active).then(slot=>{
+            if(active&&slot?.snapshot)restore({identity,data:slot.snapshot.data.dashboard});
+        });
+        return ()=>{active=false};
+    },[identity,report,summary.data,summary.isError]);
     const period=summary.data?.dashboard?.beforeStart?null:summary.data?.dashboard?.period;
     const [assessmentError,assess]=useState(false);
     useEffect(()=>{
@@ -149,16 +160,19 @@ export default function Home(){
     if(view==='expenses')return <ExpenseReport data={summary.data?.dashboard} query={summary}/>;
     if(view==='distribution')return <Distribution/>;
     if(report)return <Report view={view}/>;
-    const data=summary.data?.dashboard;
+    const cached=!summary.data&&!summary.isError&&preview?.identity===identity;
+    const data=summary.data?.dashboard||(cached&&preview.data);
     const warning=summary.isError?'Could not confirm summary':summary.isPaused?'Offline · summary may be stale':'';
     if(!data)return <PageState query={summary} subject="summary"/>;
     return <>
         <DashboardPanel key={id} role={user.role}/>
+        <ProgressLine/>
+        {cached&&<p role="status"><Label hi="पिछला सारांश" en="Last saved summary"/></p>}
         <div className="stack">
         {warning && <PageState query={summary} subject="Live summary"/>}
         {assessmentError && <p role="alert"><Label en="Monthly assessment pending confirmation"/></p>}
         {user.role==='Member' && data.member && <PersonalCards data={data.member}/>}
-        {user.role==='Admin' && <DailyCollection key={id} data={warning?null:data.daily} refresh={summary.refetch}/>}
+        {user.role==='Admin' && <DailyCollection key={id} data={warning||cached?null:data.daily} refresh={summary.refetch}/>}
         <CommitteeCards data={data.committee} expenses={data.expenses}/>
         {data.mature && <p><Label en="Committee matured · Settlement review required"/></p>}
         <MonthlyCollection data={data.monthlyCollection}/>

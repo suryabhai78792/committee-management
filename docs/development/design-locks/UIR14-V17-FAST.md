@@ -1,0 +1,3 @@
+# UIR.14 V1.7 Fast App | 30 Dec 2026
+Owner physical acceptance on Android and Render Review Browser applies to the existing Home only. Day, date, month, year, date size, time, live clock, divider alignment and spacing match. Scrolling and ad motion smooth with no visible jitter.
+Freeze c506ebd Home header subtree, typography, seconds, AM/PM, avatar, bell, transition, height, opacity, safe area, and advertisement rectangle, artwork, slides, indicators, compositor, half-speed motion and dashboard overlay. Only temporary outer displacement for connectivity. Background progress is a separate sibling. No new acceptance implied.

@@ -1,6 +1,7 @@
 import { authorized, selectCommittee, memberships } from '../utils/helpers.js';
 import { Committee } from '../models/index.js';
 import { Router } from 'express';
+import {pageSync} from '../middleware/pageSync.js';
 import { login, me, logout, listSessions, revokeSession,device } from '../controllers/authController.js';
 import * as c from '../controllers/appController.js';
 import { protect, allow } from '../middleware/auth.js';
@@ -83,7 +84,7 @@ async function scoped(req,res,next) {
     }
     req.user.selectedCommittee = committee;
     c.changes(req,res,committee);
-    next();
+      pageSync(req,res,next);
   } catch (error) { next(error); }
 }
 

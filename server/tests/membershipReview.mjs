@@ -116,8 +116,9 @@ export async function verify(ctx){
         assert.equal(await profile(p),group.id);
         for(const page of [sibling,other])assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").value'),scope);
         await p.cmd('Page.navigate',{url:origin+'/settings/committee/info'});
-        await p.wait('document.querySelector("input[name=pin], .membership-requests summary")','settings or lock');
-        if(await p.evaluate('document.body.innerText.includes("App locked")')){
+        await p.wait('document.querySelector(".use-pin, .membership-requests summary")','settings or lock');
+        if(await p.evaluate('!!document.querySelector(".use-pin")')){
+            await p.evaluate('document.querySelector(".use-pin").click()');
             await p.evaluate('document.querySelector("input[name=pin]").focus()');
             await p.cmd('Input.insertText',{text:'493681'});
             await p.evaluate('document.querySelector(".login-card form").requestSubmit()');
@@ -128,8 +129,9 @@ export async function verify(ctx){
         assert.equal(await p.evaluate('!!document.querySelector(".membership-requests input[name=installment]")'),false);
         const browserAdmin=await ctx.login({username:'fresh',role:'Admin'}); const owner=await device(browserAdmin,true);
         await owner.cmd('Page.navigate',{url:origin+'/members'});
-        await owner.wait('document.querySelector("input[name=pin], .membership-requests")','members or lock');
-        if(await owner.evaluate('document.body.innerText.includes("App locked")')){
+        await owner.wait('document.querySelector(".use-pin, .membership-requests")','members or lock');
+        if(await owner.evaluate('!!document.querySelector(".use-pin")')){
+            await owner.evaluate('document.querySelector(".use-pin").click()');
             await owner.evaluate('document.querySelector("input[name=pin]").focus()');
             await owner.cmd('Input.insertText',{text:'493681'});
             await owner.evaluate('document.querySelector(".login-card form").requestSubmit()');

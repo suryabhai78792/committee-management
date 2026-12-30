@@ -12,6 +12,7 @@ const licenses=Object.keys(packages[''].dependencies).map(name=>{
 const revision=process.env.RENDER_GIT_COMMIT||process.env.UIR_BUILD_ID||'';
 export default defineConfig({
   define:{
+    __PAGE_ENV__:JSON.stringify(process.env.REVIEW_BUILD==='1'?'review':'standard'),
     __APP_BUILD__:JSON.stringify(/^[a-f0-9]{7,64}$/i.test(revision)?revision:'Local build'),
     __APP_LICENSES__:JSON.stringify(licenses)
   },

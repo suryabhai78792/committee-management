@@ -72,6 +72,7 @@ async function run() {
     app.set('io', io);
     setupSocket(io);
     app.use(express.json());
+    app.get('/api/health',(_req,res)=>res.json({status:'ok'}));
     let historyGets = 0;
     app.get('/api/messages', (req, res, next) => { historyGets++; next(); });
     if(process.argv[4]==='CFD13' && process.argv.includes('--queue')){

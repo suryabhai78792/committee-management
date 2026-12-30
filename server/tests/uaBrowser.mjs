@@ -22,7 +22,8 @@ export async function verify(ctx){
     }
 
     async function unlock(page){
-        await page.wait(text('App locked'),'lock screen');
+        await page.wait(text('Unlock Committee'),'lock screen');
+        await page.evaluate('document.querySelector(".use-pin").click()');
         await fill(page,'pin',pin);
         await page.evaluate('performance.clearResourceTimings();performance.mark("unlock")');
         await submit(page);
@@ -61,7 +62,7 @@ export async function verify(ctx){
         console.log('PASS reload lock and correct PIN unlock');
 
         await page.network(true);
-        await page.wait(text('App locked'),'offline lock');
+        await page.wait(text('Unlock Committee'),'offline lock');
 
         assert.equal(await page.evaluate(
             'Boolean(document.querySelector(".chat, .welcome, main.page"))'
@@ -78,13 +79,49 @@ export async function verify(ctx){
         console.log('PASS independent device remains authorized');
 
         await page.cmd('Page.reload');
-        await page.wait(text('App locked'),'second reload lock');
+        await page.wait(text('Unlock Committee'),'second reload lock');
 
         assert.equal(await page.evaluate(
             'document.documentElement.scrollWidth <= innerWidth'
         ),true);
 
         console.log('PASS mobile lock screen geometry');
+
+        if(process.argv.includes('--cache-review')){
+            const bytes=await page.evaluate(`new Promise(resolve=>{
+                const db=indexedDB.open('committee-pages-v1');
+                db.onsuccess=()=>{
+                    const rows=db.result.transaction('pages').objectStore('pages').getAll();
+                    rows.onsuccess=()=>resolve(rows.result.reduce((sum,r)=>sum+r.ciphertext.byteLength,0));
+                };
+            })`);
+            assert.ok(bytes>0);
+            assert.equal(await page.evaluate('!!document.querySelector(".page,.next-installment")'),false);
+            await page.evaluate(`(()=>{
+                const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send;
+                XMLHttpRequest.prototype.open=function(method,url,...args){
+                    this.slow=new URL(url,location.href).pathname==='/api/summary';
+                    return open.call(this,method,url,...args);
+                };
+                XMLHttpRequest.prototype.send=function(...args){
+                    if(!this.slow)return send.apply(this,args);
+                    setTimeout(()=>send.apply(this,args),1800);
+                };
+            })()`);
+            await unlock(page);
+            assert.equal(await page.evaluate(text('Last saved summary')),true);
+            await page.wait('!document.body.innerText.includes("Last saved summary") && document.querySelector(".next-installment")','fresh summary');
+            console.log('PASS encrypted preview before delayed response, ciphertext bytes',bytes);
+            await page.network(true);
+            await page.wait('document.querySelector(".connection.down")','network down');
+            await page.evaluate('window.fetch=async()=>new Response("expired",{status:403});true');
+            await page.network(false);
+            await page.wait('navigator.onLine&&!document.querySelector(".connection.down")','device returns');
+            await new Promise(resolve=>setTimeout(resolve,350));
+            assert.equal(await page.evaluate('!!document.querySelector(".connection.back")'),false);
+            console.log('PASS no false recovery on simulated gateway denial');
+            return;
+        }
 
         await unlock(page);
 
@@ -98,7 +135,7 @@ export async function verify(ctx){
                 });
                 true`);
             const sibling=await page.another();
-            await sibling.wait(text('App locked'),'new tab authorization');
+            await sibling.wait(text('Unlock Committee'),'new tab authorization');
             await page.wait('document.hidden','suspended');
             await page.evaluate('window.foregroundAt=performance.now()');
             await page.cmd('Page.bringToFront');
@@ -110,7 +147,7 @@ export async function verify(ctx){
             console.log('PASS warm resume ms, same DOM, summary/renew requests',metrics);
             await sibling.close();
             const restarted=await page.restart();
-            await restarted.wait(text('App locked'),'full process restart');
+            await restarted.wait(text('Unlock Committee'),'full process restart');
             assert.equal(await restarted.evaluate('!!document.querySelector("main.page")'),false);
             console.log('PASS fresh Chrome process requires PIN');
             return;
@@ -120,7 +157,7 @@ export async function verify(ctx){
         const tab=await page.another();
         await tab.cmd('Page.bringToFront');
         await page.wait('document.hidden','background tab');
-        await tab.wait(text('App locked'),'fresh tab requires PIN');
+        await tab.wait(text('Unlock Committee'),'fresh tab requires PIN');
         await new Promise(resolve=>setTimeout(resolve,65000));
         await page.cmd('Page.bringToFront');
         await page.wait('!document.hidden && document.querySelector(".next-installment")','ordinary resume');

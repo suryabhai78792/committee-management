@@ -4,6 +4,18 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useAuth} from '../context/AuthContext';
 import {useCommittee} from '../context/CommitteeContext';
 import api from './api';
+import {currentAccount} from '../universal-auth/vault';
+import {pageSlot,eligible,applyPage} from './pageVault';
+
+export function cachedPage(scope,path,filters,current){
+    if(!scope[4]||!eligible(path)||!currentAccount()||!globalThis.crypto?.subtle)return Promise.resolve(null);
+    const environment=[import.meta.env.MODE,api.defaults.baseURL,__PAGE_ENV__];
+    let timer;
+    return Promise.race([
+        pageSlot(scope,path,filters,currentAccount(),environment,current).catch(()=>null),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(null),250)})
+    ]).finally(()=>clearTimeout(timer));
+}
 import {createContext,useContext,createElement} from 'react';
 import {useFinancialQueue} from './financialQueue';
 const Payments=createContext(null);
@@ -24,10 +36,17 @@ export function pageOptions(scope,path,params={}) {
             const current=()=>!signal.aborted && localStorage.getItem('committee_session_id')===scope[3] &&
                 api.defaults.headers.common['X-Committee-Id']===scope[4];
             if (!current()) throw Error('Session changed');
-            const {data}=await api.get(path,{params:filters,signal,headers:{'X-Committee-Id':scope[4]},
-                financialSession:scope[3],financialGuard:current});
+            const slot=await cachedPage(scope,path,filters,current);
+            const request=cursor=>api.get(path,{params:filters,signal,headers:{'X-Committee-Id':scope[4],
+                ...(cursor?{'X-Page-Cursor':cursor}:{})},financialSession:scope[3],financialGuard:current});
+            const response=await request(slot?(slot.snapshot?.cursor||'initial'):null);
+            let result;
+            try{result=await applyPage(response.data,slot?.snapshot)}
+            catch{result=await applyPage((await request(null)).data)}
             if (!current()) throw Error('Obsolete response');
-            return data;
+            if(slot&&result.cursor!==slot.snapshot?.cursor)await slot.commit(result).catch(()=>{});
+            if (!current()) throw Error('Obsolete response');
+            return result.data;
         }
     };
 }
