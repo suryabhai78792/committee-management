@@ -11,6 +11,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import {LockedShell} from '../universal-ui/FastShell';
+import {preparePageStore} from '../services/pageVault';
 import {Startup} from '../components/Layout';
 import {connected} from '../services/connectivity';
 import {purgePages} from '../services/pageVault';
@@ -64,7 +65,8 @@ export function AuthProvider({children}){
         }catch(e){
             if(ticket!==version.current)return;
             if(e.response?.status===423){
-                reset({locked:true});
+                const role=e.response.data?.role;
+                reset({locked:true,role:['Admin','Member'].includes(role)?role:undefined});
                 if(typeof pin==='string')throw e;
             }else if(e.response?.status===401)clearAuth();
             else if(typeof pin==='string')throw e;
@@ -77,9 +79,10 @@ export function AuthProvider({children}){
         if(token)void fetch(api.defaults.baseURL+'/auth/pulse',{method:'POST',keepalive:true,
             headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{"state":"lock"}'}).catch(()=>{});
         localStorage.setItem('ua_lock',crypto.randomUUID());
-        reset({locked:true});
+        reset(previous=>({locked:true,role:previous.user?.role}));
     },[reset]);
     useEffect(()=>{
+        if(!link)preparePageStore();
         if(!link)void restoreSession();
         const changed=e=>{
             if(e.key==='ua_lock'){reset({locked:true});return}
@@ -145,7 +148,7 @@ export function AuthProvider({children}){
         try{await post('/auth/logout',{})}finally{clearAuth()}
     }
     if(link)return <LinkAction link={link} post={post} leave={()=>location.replace('/login')}/>;
-    if(state.locked||(state.loading&&localStorage.getItem(sid)))return <LockedShell unlock={restoreSession} leave={clearAuth}><Startup busy={!!state.loading}/></LockedShell>;
+    if(state.locked||(state.loading&&localStorage.getItem(sid)))return <LockedShell unlock={restoreSession} leave={clearAuth}><Startup role={state.role} busy={!!state.loading}/></LockedShell>;
     if(state.loading)return <Startup/>;
     if(state.enroll)return <main className="login-wrap"><section className="login-card stack">
         <h2>Set up App Lock</h2>

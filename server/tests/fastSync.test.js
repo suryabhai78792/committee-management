@@ -38,3 +38,19 @@ test('missing manifest or invalid cursor gives full recovery',async()=>{
     }
     assert.notEqual(projection('other',original).cursor,saved.cursor);
 });
+test('reconcile multiple committed changes, deletion, duplicates and interrupted delivery after restart',async()=>{
+    let durable=structuredClone(saved);
+    const update={rows:[{id:2},{id:4}],total:99};
+    const newer={rows:[{id:4}],total:75};
+    const delayed=packet(update);
+    const latest=packet(newer);
+    const damaged=structuredClone(latest);
+    damaged.fields.find(f=>f.name==='total').value=100;
+    await assert.rejects(applyPage(damaged,durable));
+    assert.equal(durable.cursor,saved.cursor);
+    durable=structuredClone(await applyPage(latest,durable));
+    for(const old of [delayed,latest])await assert.rejects(applyPage(old,durable));
+    const current=await applyPage(packet(newer,durable.cursor,null),durable);
+    assert.deepEqual(current.data,newer);
+    assert.deepEqual((await applyPage(packet(newer,'expired',null),null)).data,newer);
+});

@@ -11,13 +11,20 @@ globalThis.location={origin:'https://fixture.invalid'};
 globalThis.indexedDB={open(){
     const request={result:{transaction(){
         const tx={objectStore:()=>({
-            get:key=>({result:rows.get(key)}),
+            get:key=>{
+                const op={result:rows.get(key)};
+                queueMicrotask(()=>{
+                    try{op.onsuccess?.()}catch(e){tx.error=e;tx.onabort?.()}
+                    tx.oncomplete?.();
+                });
+                return op;
+            },
             clear:()=>rows.clear(),
             put:(value,key)=>{if(quota)throw Error('Quota');rows.set(key,value)},
             index:()=>({openKeyCursor:()=>({})})
         })};
         // A synchronous quota exception can occur before a listener is attached.
-        queueMicrotask(()=>tx.oncomplete?.());
+        queueMicrotask(()=>queueMicrotask(()=>tx.oncomplete?.()));
         return tx;
     }}};
     queueMicrotask(()=>request.onsuccess());
@@ -46,6 +53,19 @@ test('restart requires reauthorization and exactly matching identity',async()=>{
     assert.equal((await slot(scope,'account','production')).snapshot,undefined);
     assert.equal(eligible('/auth/sessions'),false);
     assert.equal(eligible('/messages'),false);
+});
+test('late response cannot roll back another tab or resurrect a purged snapshot',async()=>{
+    credentials(auth);
+    const first=await slot(),second=await slot();
+    await second.commit({data:{total:200},cursor:'second'});
+    await first.commit(value);
+    assert.equal((await slot()).snapshot.cursor,'second');
+    const late=await slot();
+    purgePages();
+    await new Promise(resolve=>setImmediate(resolve));
+    await late.commit(value);
+    assert.equal((await slot()).snapshot,undefined);
+    await (await slot()).commit(value);
 });
 test('old guards cannot replace a valid row, corruption and quota fail safely',async()=>{
     credentials(auth);

@@ -4,6 +4,8 @@ import {useAuth,MembershipScope} from './AuthContext';
 import {CreateCommittee} from '../pages/More';
 import {Startup} from '../components/Layout';
 import api from '../services/api';
+import {useQueryClient} from '@tanstack/react-query';
+import {pageOptions} from '../services/queryKeys';
 
 const Context = createContext(null);
 export const useCommittee = () => useContext(Context);
@@ -16,11 +18,12 @@ export function CommitteeProvider({children}) {
 }
 
 export function PendingHome(){
-    return <Startup/>;
+    return <Startup role={useAuth().user?.role}/>;
 }
 
 function Selection({hint,children}) {
-    const {user,logout,restoreSession} = useAuth();
+    const {user,sessionId,logout,restoreSession} = useAuth();
+    const queries=useQueryClient();
     const [list,setList] = useState(null);
     const [quota,setQuota] = useState(null);
     const [active,setActive] = useState(null);
@@ -29,6 +32,7 @@ function Selection({hint,children}) {
     const request = useRef(0);
 
     const text=useText();
+    const profile = useRef(null);
     const committed = useRef(null);
     const timer = useRef(null);
     const controller = useRef(null);
@@ -55,11 +59,18 @@ function Selection({hint,children}) {
     function confirm(ticket,id) {
         if (ticket !== version.current) return;
         clearTimeout(timer.current);
+        if(!committed.current&&location.pathname==='/'){
+            // socket:ready has verified the actual local membership. Start the
+            // exact Home query before mounting secondary observers.
+            const member=list?.find(row=>row._id===id)?.membershipId;
+            const scope=['page',member||user.id,user.role,sessionId,id,ticket];
+            void queries.prefetchQuery(pageOptions(scope,'/summary'));
+        }
         committed.current = id;
         sessionStorage.setItem(hint,id);
         setActive(a=>({...a,confirmed:true}));
     }
-    async function choose(id,restoring=false) {
+    async function choose(id,restoring=false,prepared) {
         clearTimeout(timer.current);
         controller.current?.abort();
         controller.current = new AbortController();
@@ -68,8 +79,10 @@ function Selection({hint,children}) {
         setError('');
         setActive(null);
         try {
-            const {data} = await api.get('/committee',{signal:controller.current.signal,headers:{'X-Committee-Id':id}});
+            const response = await (prepared||api.get('/committee',{signal:controller.current.signal,headers:{'X-Committee-Id':id}}));
             if (ticket !== version.current) return;
+            if (!response) throw Error('Committee unavailable');
+            const {data}=response;
             if (data.committee._id !== id) throw Error();
             api.defaults.headers.common['X-Committee-Id'] = id;
 
@@ -103,12 +116,18 @@ function Selection({hint,children}) {
     },[active]);
     async function refresh(previousId) {
         const n = ++request.current;
+        const saved = sessionStorage.getItem(hint);
+        // Never publish the parallel read before the authorized list confirms this selection.
+        const prepared=n===1 && /^[a-f\d]{24}$/i.test(saved||'')
+            ? api.get('/committee',{headers:{'X-Committee-Id':saved}}).catch(()=>null)
+            : null;
         try {
-            const {data:{committees,quota}} = await api.get('/committees');
+            const {data:{committees,quota,initial}} = await api.get('/committees',
+                !saved&&n===1?{params:{initial:1}}:undefined);
             if (n !== request.current) return;
             setQuota(quota);
             setList(committees);
-            const saved = sessionStorage.getItem(hint);
+
             if (saved && !committees.some(c=>c._id===saved)) {
                 committed.current=null;
                 clearTimeout(timer.current);
@@ -125,7 +144,9 @@ function Selection({hint,children}) {
                 // Refresh the Member assignment used by the message cache as well as the picker.
                 void restoreSession();
             } else if (!committed.current && (saved || committees.length>0)) {
-                void choose(saved || committees[0]._id);
+                const selected=saved||committees[0]._id;
+                const bootstrap=!saved&&initial?{data:{committee:initial}}:null;
+                void choose(selected,false,prepared||bootstrap);
             } else if (!committees.length) {
                 setError('');
             }
@@ -160,7 +181,7 @@ function Selection({hint,children}) {
         <button onClick={()=>{void refresh()}}><Label en="Retry"/></button>
         <button onClick={logout}><Label en="Logout"/></button>
     </main>;
-    return <Context.Provider key={active.ticket} value={{...active,list,picker,quota,refresh,lock:()=>lock(active.ticket),confirm:()=>confirm(active.ticket,active.id)}}>
+    return <Context.Provider key={active.ticket} value={{...active,profile,list,picker,quota,refresh,lock:()=>lock(active.ticket),confirm:()=>confirm(active.ticket,active.id)}}>
         <MembershipScope membershipId={list?.find(c=>c._id===active.id)?.membershipId} committee={active.id}>{children}</MembershipScope>
     </Context.Provider>;
 }

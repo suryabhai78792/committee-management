@@ -264,7 +264,12 @@ export async function summary(req,res){
     const session=await mongoose.startSession();
     try{
         const result=await session.withTransaction(async()=>{
-            const committee=await Committee.findById(filter.committee).session(session).lean();
+            const replay=!year&&!month&&!!req.get('X-Page-Cursor');
+            const query=Committee.findById(filter.committee);
+            if(replay)query.select('+financeEvents');
+            const committee=await query.session(session).lean();
+            const checkpoint=replay?{financeHead:committee.financeRevision??0,financeEvents:committee.financeEvents||[]}:{};
+            delete committee.financeEvents;
             const people=await User.find({...filter,role:'Member'},'name createdAt active').session(session).lean();
             if(req.user.role==='Member'){
                 const self=await User.findOne({...filter,_id:req.user._id,active:true,role:'Member'},'name createdAt monthlyInstallment +financialTerms').session(session).lean();
@@ -327,7 +332,7 @@ export async function summary(req,res){
             const s=dashboard.member||dashboard.committee;
             const own=deposits.filter(d=>!dashboard.member || String(d.member)===String(req.user._id));
             const field=k=>Number(decimal(own.reduce((n,d)=>n+cents(d[k]),0n)));
-            return {dashboard,summary:{installment:Number(s.paid),interest:s.interest==null?null:Number(s.interest),currentLoan:Number(s.outstanding),
+            return {...checkpoint,dashboard,summary:{installment:Number(s.paid),interest:s.interest==null?null:Number(s.interest),currentLoan:Number(s.outstanding),
                 totalLoan:Number(s.issued),collectedLoan:Number(s.returned),depositLoan:field('loan'),received:field('received'),
                 back:field('back'),committeeBalance:dashboard.committee.balance==null?
                     (deposits.length||interest.length||loans.length?null:0):Number(dashboard.committee.balance)}};

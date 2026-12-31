@@ -1,7 +1,10 @@
 import { authorized, selectCommittee, memberships } from '../utils/helpers.js';
-import { Committee } from '../models/index.js';
+import { Committee,Session } from '../models/index.js';
+import {androidAuthority} from '../universal-auth/androidEnrollment.js';
+import {verifySessionToken} from '../middleware/auth.js';
 import { Router } from 'express';
 import {pageSync} from '../middleware/pageSync.js';
+import {grantHandler} from '../universal-auth/offline.js';
 import { login, me, logout, listSessions, revokeSession,device } from '../controllers/authController.js';
 import * as c from '../controllers/appController.js';
 import { protect, allow } from '../middleware/auth.js';
@@ -52,8 +55,11 @@ router.get('/committees', protect, asyncRoute(async (req,res) => {
   const committees = await Committee.find(rows?{_id:{$in:rows.map(m=>m.committee)}}:authorized(req.user))
     .select('_id name createdAt dueDay').sort({createdAt:-1,_id:-1}).lean();
   if(rows)for(const c of committees)c.membershipId=rows.find(m=>String(m.committee)===String(c._id))._id;
-  res.set('Cache-Control','private, no-store').json({committees,
-    quota:req.user.role==='Admin'?await realCapacity(req.user._id,committees.length,req.app.locals.committeeLimitProvider):undefined});
+  const [quota,initial]=await Promise.all([
+    req.user.role==='Admin'?realCapacity(req.user._id,committees.length,req.app.locals.committeeLimitProvider):undefined,
+    req.query.initial==='1'&&committees.length?selectCommittee(req.user,String(committees[0]._id)):undefined
+  ]);
+  res.set('Cache-Control','private, no-store').json({committees,quota,initial:initial?.committee});
 }));
 
 router.post('/committees', protect, allow('Admin'), asyncRoute(async (req,res) => {
@@ -89,6 +95,20 @@ async function scoped(req,res,next) {
 }
 
 router.get('/committee', protect, scoped, asyncRoute(c.committeeInfo));
+for(const path of ['/auth/offline-challenge','/auth/offline-grant']){
+  router.post(path,securityLimit,protect,scoped,asyncRoute((req,res)=>grantHandler({
+    challenge:path.endsWith('challenge'),
+    authority:androidAuthority({Session,trust:req.app.locals.androidTrust}),
+    reviewUntil:Date.parse(process.env.REVIEW_UNTIL||''),
+    async revalidate(scope){
+      try{
+        const {user}=await verifySessionToken(req.get('authorization').slice(7).trim());
+        const {committee,member}=await selectCommittee(user,scope.committee);
+        return String(committee?._id)===scope.committee&&String(member?._id||user._id)===scope.member&&user.role===scope.role;
+      }catch{return false}
+    }
+  })(req,res)));
+}
 router.get('/support',protect,scoped,allow('Admin','Member'),asyncRoute(tickets));
 router.post('/support',securityLimit,protect,scoped,allow('Admin','Member'),asyncRoute(tickets));
 router.get('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identity));

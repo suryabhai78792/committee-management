@@ -1,12 +1,13 @@
 import {useSynchronization} from './querySync';
-import {useEffect,useState} from 'react';
-import {useConnected} from './connectivity';
+import {replayFinance} from './financeReplay';
+import {useEffect,useLayoutEffect,useState} from 'react';
+import {useWritable} from './connectivity';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useAuth} from '../context/AuthContext';
 import {useCommittee} from '../context/CommitteeContext';
 import api from './api';
 import {currentAccount} from '../universal-auth/vault';
-import {pageSlot,eligible,applyPage} from './pageVault';
+import {pageSlot,eligible,applyPage,takeEmptyHint} from './pageVault';
 
 export function cachedPage(scope,path,filters,current){
     if(!scope[4]||!eligible(path)||!currentAccount()||!globalThis.crypto?.subtle)return Promise.resolve(null);
@@ -32,19 +33,29 @@ export function pageOptions(scope,path,params={}) {
     const filters=Object.fromEntries(Object.entries(params).sort(([a],[b])=>a.localeCompare(b)));
     return {
         queryKey:[...scope,path,filters],
-        staleTime:30000,gcTime:300000,retry:false,refetchOnReconnect:false,
-        queryFn:async ({signal})=>{
+        staleTime:30000,gcTime:300000,
+        // Keep financial snapshots bounded even when a socket hint was lost.
+        refetchOnMount:eligible(path)?q=>q.state.isInvalidated ||
+            q.state.status==='error' || Date.now()-q.state.dataUpdatedAt>300000:true,
+        refetchOnWindowFocus:false,retry:false,refetchOnReconnect:false,
+        queryFn:async ({signal,client})=>{
             const current=()=>!signal.aborted && localStorage.getItem('committee_session_id')===scope[3] &&
                 api.defaults.headers.common['X-Committee-Id']===scope[4];
             if (!current()) throw Error('Session changed');
-            const slot=await cachedPage(scope,path,filters,current);
             const request=cursor=>api.get(path,{params:filters,signal,headers:{'X-Committee-Id':scope[4],
                 ...(cursor?{'X-Page-Cursor':cursor}:{})},financialSession:scope[3],financialGuard:current});
-            const response=await request(slot?(slot.snapshot?.cursor||'initial'):null);
+            const home=path==='/summary'&&!Object.keys(filters).length;
+            const early=home&&takeEmptyHint();
+            const [slot,started]=await Promise.all([
+                cachedPage(scope,path,filters,current),early?request('initial'):null
+            ]);
+            const response=started||await request(slot?(slot.snapshot?.cursor||'initial'):null);
             let result;
             try{result=await applyPage(response.data,slot?.snapshot)}
-            catch{result=await applyPage((await request(null)).data)}
+            catch{result=await applyPage((await request(slot?'initial':null)).data)}
             if (!current()) throw Error('Obsolete response');
+            if(slot&&home)
+                await replayFinance(client,scope,slot.snapshot?.data,result.data,current);
             if(slot&&result.cursor!==slot.snapshot?.cursor)await slot.commit(result).catch(()=>{});
             if (!current()) throw Error('Obsolete response');
             return result.data;
@@ -57,7 +68,7 @@ export function usePage(path,params,enabled=true) {
     const options=pageOptions(scope,path,params);
     const active=enabled&&Boolean(scope[4]);
     const query=useQuery({...options,enabled:active});
-    const online=useConnected();
+    const online=useWritable();
     const identity=JSON.stringify(options.queryKey);
     const [preview,setPreview]=useState(null);
     const denied=query.error?.response?.status>=400&&query.error.response.status<500;
@@ -98,7 +109,7 @@ export function PageCache({children}) {
         rollover();
         return ()=>{live=false;clearTimeout(timer)};
     },[client,identity]);
-    useEffect(()=>{
+    useLayoutEffect(()=>{
         if (!scope[4]) return;
         if (!['Admin','Member'].includes(scope[2])) return;
 
@@ -119,7 +130,8 @@ export function PageCache({children}) {
         const pages=[
             ['/deposits',period],
             ['/summary',period],
-            ['/bulletins',{}]
+            ['/bulletins',{}],
+            ['/bulletins',{history:'1'}]
         ];
 
         if(scope[2]==='Admin'){

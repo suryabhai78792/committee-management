@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import {recordFinanceEvent} from './financeEvents.js';
 import {Notification} from '../models/index.js';
 import {postExpense} from './expenses.js';
 import {recordProfit} from './profitLedger.js';
@@ -136,6 +137,8 @@ export const write=type=>async(req,res)=>{
             const existing=await FinancialOperation.findById(_id).session(session).lean();
             if(existing)return existing;
             const {code,result}=await post(req,type,session);
+            const resource={deposit:'deposits',expense:'committee',assess:'assessment',settle:'committee'}[type]||'loans';
+            await recordFinanceEvent(req.user.selectedCommittee._id,session,resource);
             const record={_id,digest,code,result:JSON.parse(JSON.stringify(result))};
             await FinancialOperation.create([record],{session});
             requireRule(period(new Date())===start,'Accounting month changed. Refresh before retrying.');

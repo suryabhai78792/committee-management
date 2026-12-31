@@ -1,0 +1,48 @@
+package com.committee.management.review;
+
+import java.util.Arrays;
+
+/** Native-only policy. No WebView-callable PIN checker. */
+final class OfflineGate {
+    static final int LIMIT = 3; // Existing online policy is stricter than five.
+    private static final long DAY = 86_400_000L;
+    private static final Object SERIAL = new Object();
+
+    record Window(String binding, long issued, long expires, long startElapsed,
+                  long startWall, int boot, int attempts) {
+        boolean accepts(String current, long elapsed, long wall, int bootNow) {
+            if (binding == null || binding.isEmpty() || !binding.equals(current) ||
+                boot < 0 || bootNow != boot || startElapsed < 0 || elapsed < startElapsed ||
+                startWall <= 0 || wall < startWall || issued <= 0 || expires <= issued ||
+                attempts < 1 || attempts > LIMIT) return false;
+            // Start at the request, before the server issued the grant. Clock
+            // changes cannot lengthen it. No trusted elapsed clock across boots.
+            long lifetime = Math.min(DAY, expires - issued);
+            return elapsed - startElapsed < lifetime && wall - startWall < lifetime;
+        }
+    }
+
+    interface Vault {
+        // Load authenticated state for the current enrollment only. Missing,
+        // revoked or superseded state is a hard denial.
+        boolean current(Window grant);
+        // Must reserve before evaluating a PIN, including on process death.
+        boolean reserve(Window grant);
+        boolean matches(byte[] pin) throws Exception;
+    }
+
+    static boolean verify(Vault vault, Window grant, byte[] pin) {
+        try {
+            synchronized (SERIAL) {
+                if (grant == null || vault == null || pin == null || pin.length != 6) return false;
+                for (byte b : pin) if (b < '0' || b > '9') return false;
+                return vault.current(grant) && vault.reserve(grant) &&
+                    vault.matches(pin) && vault.current(grant);
+            }
+        } catch (Exception unavailable) {
+            return false;
+        } finally {
+            if (pin != null) Arrays.fill(pin, (byte) 0);
+        }
+    }
+}

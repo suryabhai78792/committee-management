@@ -2,7 +2,7 @@ import {Label} from '../components/Language';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import {connected} from '../services/connectivity';
+import {writable as connected} from '../services/connectivity';
 import { ArrowLeft, Check, Info, Pencil, Reply, Send, Trash2, Users, X } from 'lucide-react';
 import { MessageBubble, MessageInfo, Tool } from '../components/MessageInfo';
 import { observeChat, receiptStatus } from '../utils/messageReceipts.js';
@@ -13,6 +13,7 @@ import { useMessages } from '../context/MessageContext';
 export default function Messages() {
     const feed = useMessages();
     const navigate = useNavigate();
+    const fromProfile = useLocation().state?.fromProfile;
     const viewport = useRef(null);
     useLayoutEffect(() => {
         const screen = viewport.current;
@@ -35,7 +36,7 @@ export default function Messages() {
     }, []);
     return <main className="msg-screen" ref={viewport}>
         {feed ? <Chat key={JSON.stringify(feed.key)} feed={feed}/> :
-            <header className="msg-bar"><Tool label="Back" icon={ArrowLeft} onClick={() => navigate('/', { replace: true })}/>
+            <header className="msg-bar"><Tool label="Back" icon={ArrowLeft} onClick={() => fromProfile ? navigate(-1) : navigate('/', { replace: true })}/>
                 <span role="status"><Label en="Waiting for committee authorization…"/></span></header>}
     </main>;
 }
@@ -43,6 +44,7 @@ export default function Messages() {
 function Chat({ feed }) {
 
     const navigate = useNavigate();
+    const fromProfile = useLocation().state?.fromProfile;
     const { hash } = useLocation();
     const { data } = useQuery({ queryKey: feed.key, queryFn: skipToken });
     const messages = data?.older ?? data?.messages ?? [];
@@ -171,7 +173,7 @@ function Chat({ feed }) {
                 <Tool label="Delete" icon={Trash2} disabled={!allowed.remove || busy} onClick={remove}/>
                 <Tool label="Info" icon={Info} disabled={!allowed.info} onClick={() => navigate('#info')}/>
             </> : <>
-                <Tool label="Back to Home" icon={ArrowLeft} onClick={() => navigate('/', { replace: true })}/>
+                <Tool label={fromProfile?"Back to Profile":"Back to Home"} icon={ArrowLeft} onClick={() => fromProfile ? navigate(-1) : navigate('/', { replace: true })}/>
                 <span className="msg-avatar"><Users size={20}/></span>
                 <h1><Label en="Committee Group"/></h1>
             </>}

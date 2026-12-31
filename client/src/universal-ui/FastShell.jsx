@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useState} from 'react';
-import {Check,WifiOff} from 'lucide-react';
-import {monitor,connected} from '../services/connectivity';
+import {Check,AlertCircle} from 'lucide-react';
+import {monitor,connected,connectionEpoch,verifiedOnline} from '../services/connectivity';
+import {currentToken} from '../universal-auth/vault';
 import {useIsFetching} from '@tanstack/react-query';
 import {SecurityForm} from '../universal-auth/Security';
 import {connectionIcons} from './nativeBridge';
@@ -13,6 +14,7 @@ export function Connection(){
         let lost=!navigator.onLine,controller,retry,hide,finish,delay=1500;
         function cancel(){
             controller?.abort();
+            controller=null;
             clearTimeout(retry);
             clearTimeout(hide);
             clearTimeout(finish);
@@ -29,11 +31,19 @@ export function Connection(){
             // A failed API request alone says nothing about device connectivity.
             set('');
             const request=controller=new AbortController();
+            const ticket=connectionEpoch();
             const timeout=setTimeout(()=>request.abort(),5000);
             try{
                 const res=await fetch(api.defaults.baseURL+'/health',{cache:'no-store',signal:request.signal});
                 if(!res.ok||(await res.json()).status!=='ok')throw Error();
                 if(request!==controller||request.signal.aborted||!connected())return;
+                const id=api.defaults.headers.common['X-Committee-Id'],token=currentToken();
+                if(token&&id){
+                    const {data}=await api.get('/committee',{signal:request.signal,headers:{'X-Committee-Id':id}});
+                    if(data?.committee?._id!==id||api.defaults.headers.common['X-Committee-Id']!==id||
+                        currentToken()!==token)throw Error();
+                }
+                if(request!==controller||request.signal.aborted||!verifiedOnline(ticket))return;
                 lost=false;
                 delay=1500;
                 set('back');
@@ -56,15 +66,19 @@ export function Connection(){
             stop();
         };
     },[]);
+    return <ConnectionBanner state={state}/>;
+}
+
+export function ConnectionBanner({state}){
     useLayoutEffect(()=>connectionIcons(Boolean(state)),[state]);
     if(!state)return null;
     return <div className={'connection '+state} role="status">
-        {state==='down'?<><WifiOff size={16}/>Could not connect to internet</>:<><Check size={16}/>We are back...</>}
+        {state==='down'?<><AlertCircle size={24}/>Could not connect to internet</>:<><Check size={24}/>We are back...</>}
     </div>;
 }
 
 export function ProgressLine({busy=false}){
-    const active=useIsFetching({queryKey:['page']})>0||busy;
+    const active=useIsFetching({queryKey:['page'],predicate:q=>q.isActive()})>0||busy;
     const [visible,show]=useState(false);
     useEffect(()=>{
         if(!active){show(false);return}
@@ -74,15 +88,15 @@ export function ProgressLine({busy=false}){
     return active&&visible?<div className="sync-line" role="progressbar" aria-label="Updating"/>:null;
 }
 
-export function LockedShell({unlock,leave,children}){
+export function LockedShell({unlock,leave,children,unavailable}){
     const [entry,open]=useState(false);
     return <main className="locked-shell">
         {children}
         <section className={'login-card stack'+(entry?'':' compact-lock')} role="dialog" aria-modal="true" aria-label="Unlock Committee">
             <h2>Unlock Committee</h2>
-            {entry?<><SecurityForm title="Unlock" fields={[[ 'pin','M-PIN','pin']]} submit={v=>unlock(v.pin)}/>
-                <button onClick={leave}>Forgot M-PIN? Sign in again</button></>:
-                <><p>Enter M-PIN to Unlock Committee App</p><button autoFocus className="use-pin" onClick={()=>open(true)}>USE M-PIN</button></>}
+            {unavailable?unavailable:entry?<><SecurityForm title="Unlock" fields={[[ 'pin','M-PIN','pin']]} submit={v=>unlock(v.pin)}/>
+                <button className="pin-recovery" onClick={leave}>Forgot M-PIN? Sign in again</button></>:
+                <><p>Enter M-PIN to Unlock Committee App</p><button className="use-pin" onClick={()=>open(true)}>USE M-PIN</button></>}
         </section>
     </main>;
 }

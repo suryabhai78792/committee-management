@@ -42,7 +42,10 @@ export function deviceAuth({Session,account,disconnect,publicUser,key,saveGlobal
         const unlocking=s.pinSet&&!authorized;
         if(unlocking){
             const pin=req.body?.pin;
-            if(pin===undefined)return res.status(423).json({locked:true});
+            // The refresh cookie, rotation and account have been checked.
+            // No identity, membership, access token or storage key is returned.
+            const locked={locked:true,role:u.role};
+            if(pin===undefined)return res.set('Cache-Control','no-store').status(423).json(locked);
             const credential=u.globalId?u.globalPinHash:s.pinHash;
             if(!credential||typeof pin!=='string'||!/^\d{6}$/.test(pin)||!await bcrypt.compare(pin,credential)){
                 const failed=await Session.findOneAndUpdate(guard,[{$set:{
@@ -51,7 +54,7 @@ export function deviceAuth({Session,account,disconnect,publicUser,key,saveGlobal
                 }}],{new:true,updatePipeline:true});
                 await disconnect(req,s.sessionId);
                 if(!failed||failed.revokedAt)return reject();
-                return res.status(423).json({locked:true,remaining:policy.attempts-failed.failures});
+                return res.set('Cache-Control','no-store').status(423).json({...locked,remaining:policy.attempts-failed.failures});
             }
         }
         const fields={expiresAt:new Date(Math.min(+s.absoluteUntil,+now+policy.idle)),lastSeenAt:now};

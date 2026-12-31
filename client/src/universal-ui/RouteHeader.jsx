@@ -54,7 +54,7 @@ export default function RouteHeader({role}){
         ({finance:'Monthly Financial Details',loans:'Monthly Loan Details',members:'Member-wise Financial Details',
           transactions:'Loan transactions',expenses:'Committee Expense Details',distribution:'Committee Balance Distribution'}[report])||topic;
     function back(){
-        if(help)return navigate(-1);
+        if(help||state?.fromProfile)return navigate(-1);
         if(page.startsWith('/settings/')){
             if(state?.fromSettings&&history.state?.idx>0)return navigate(-1);
             return navigate('/settings',{replace:true});
@@ -65,10 +65,10 @@ export default function RouteHeader({role}){
         }
         navigate('/',{replace:true});
     }
-    useLayoutEffect(()=>whitePanel(help||!primary[page]?back:null),[help,page,search,state]);
+    useLayoutEffect(()=>whitePanel(state?.fromProfile||help||!primary[page]?back:null),[help,page,search,state]);
     return <>
         <header className="route-bar">
-            {primary[page]?<h1>{topic}</h1>:<button aria-label="Back" onClick={back}><ArrowLeft/></button>}
+            {primary[page]&&!state?.fromProfile?<h1>{topic}</h1>:<button aria-label="Back" onClick={back}><ArrowLeft/></button>}
             <button aria-label={title+' help'} onClick={()=>navigate(pathname+search,{state:{...state,pageHelp:true},preventScrollReset:true})}><CircleHelp/></button>
         </header>
         <ProgressLine/>

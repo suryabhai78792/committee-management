@@ -99,6 +99,10 @@ export function SocketProvider({ children }) {
             autoConnect: false,
 
             forceNew: true,
+            // Try the final transport first, retaining polling for proxies
+            // without WebSocket upgrade support. Still wait for socket:ready.
+            transports: ['websocket','polling'],
+            tryAllTransports: true,
 
             auth: {
                 committeeId: selection?.id,

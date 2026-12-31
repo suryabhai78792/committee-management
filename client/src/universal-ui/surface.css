@@ -45,8 +45,10 @@
 .settings-page a small{display:block;font-weight:400;color:#596275;margin-top:4px}
 .settings-page article{overflow-wrap:anywhere}
 .universal-profile .logout{margin-top:auto}
+.collection-title{display:flex;justify-content:space-between;font-size:clamp(14px,4vw,18px)}
+.card:has(>.monthly-deposits){padding-inline:6px}
 .monthly-deposits{width:max-content;min-width:100%;font-variant-numeric:tabular-nums}
-.monthly-deposits td,.monthly-deposits th{white-space:nowrap;text-align:right;padding:10px}
+.monthly-deposits td,.monthly-deposits th{white-space:nowrap;text-align:right;padding:8px 3px;font-size:clamp(11px,3vw,14px)}
 .drawer-top.identity{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;overflow-wrap:anywhere}
 .identity button{position:absolute;right:0;top:12px}
 .identity select{text-align:center}

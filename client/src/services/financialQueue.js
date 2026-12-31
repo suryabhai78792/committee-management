@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import api from './api';
-import {connected} from './connectivity';
+import {writable as connected} from './connectivity';
 import {currentToken,seal,unseal,within,storageGuard} from '../universal-auth/vault';
 import {financialOutbox,terminal,accepted,operationName} from './financialOutbox';
 
@@ -145,6 +145,7 @@ export function useFinancialQueue(scope,confirmed){
         if(channel)channel.onmessage=()=>void refresh();
         recover();
         window.addEventListener('online',reconnect);
+        window.addEventListener('committee:connected',reconnect);
         window.addEventListener('pageshow',recover);
         window.addEventListener('focus',recover);
         return ()=>{
@@ -153,6 +154,7 @@ export function useFinancialQueue(scope,confirmed){
             clearTimeout(timer);
             channel?.close();
             window.removeEventListener('online',reconnect);
+            window.removeEventListener('committee:connected',reconnect);
             window.removeEventListener('pageshow',recover);
             window.removeEventListener('focus',recover);
         };

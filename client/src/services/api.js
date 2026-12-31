@@ -1,6 +1,6 @@
 
 import axios from 'axios';
-import {connected} from './connectivity';
+import {connected,writable} from './connectivity';
 import {currentToken} from '../universal-auth/vault';
 
 const api = axios.create({
@@ -16,6 +16,9 @@ const api = axios.create({
 api.interceptors.request.use(
   config => {
     if(!connected()&&!['get','head'].includes(config.method))throw Error('Reconnect before submitting');
+    if(!writable()&&!['get','head'].includes(config.method)&&
+        !config.url.startsWith('/auth/')&&!['/messages/sync','/corrections/preview'].includes(config.url))
+      throw Error('Wait for access verification before submitting');
     if ((config.financialGuard && !config.financialGuard()) ||
         (config.financialSession && config.financialSession !== localStorage.getItem('committee_session_id'))) {
       throw new Error('Financial session changed');

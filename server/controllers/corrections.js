@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import {recordFinanceEvent} from './financeEvents.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {Committee,User,FinancialOperation} from '../models/index.js';
 import {Request,Vote,Event,Attempt} from '../models/financialCorrection.js';
@@ -204,6 +205,7 @@ export const changeCorrection=kind=>async(req,res)=>{
                 }
             }
             const result=kind==='create'?await create(req,c,session):await decide(req,c,session,action);
+            await recordFinanceEvent(committee,session,result.financialPosted?'correctionPosted':'corrections');
             const record={_id,digest,code:kind==='create'?201:200,result};
             await FinancialOperation.create([record],{session});
             requireRule(period(new Date())===start,'PERIOD_EXPIRED');

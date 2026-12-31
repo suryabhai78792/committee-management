@@ -23,8 +23,11 @@ import {
     SocketProvider
 } from './context/SocketContext';
 
-import Layout from './components/Layout';
-import {Connection} from './universal-ui/FastShell';
+import Layout,{Startup} from './components/Layout';
+import {Connection,ConnectionBanner,LockedShell} from './universal-ui/FastShell';
+import {useEffect,useState} from 'react';
+import {monitor} from './services/connectivity';
+import {isLocalReview,reviewOrigin} from './services/reviewLaunch';
 
 import Login,{Recovery} from './pages/Login';
 
@@ -226,7 +229,35 @@ function Shell() {
 }
 
 
+// Keep gateway cookies and authenticated APIs on the review origin.
+// The local bundle cannot enroll, collect a PIN or open protected pages.
+function LocalReview(){
+    const [online,setOnline]=useState(null);
+    useEffect(()=>{
+        let retry=location.pathname==='/index.html';
+        return monitor(up=>{
+            setOnline(up);
+            if(!up)retry=false;
+            else if(!retry)location.replace(reviewOrigin);
+        },{waitForNative:true});
+    },[]);
+    return <>
+        <ConnectionBanner state={online===false?'down':''}/>
+        <LockedShell unavailable={<>
+            <p>Connect to verify your session before using M-PIN.</p>
+            <button className="use-pin" disabled={!online} onClick={()=>location.replace(reviewOrigin)}>Retry connection</button>
+        </>}>
+            <Startup busy={online===null}/>
+        </LockedShell>
+    </>;
+}
+
 export default function App() {
+    if(isLocalReview(__PAGE_ENV__,location.origin)){
+        return <BrowserRouter future={{v7_startTransition:true,v7_relativeSplatPath:true}}>
+            <LanguageProvider><LocalReview/></LanguageProvider>
+        </BrowserRouter>;
+    }
 
     return (
 

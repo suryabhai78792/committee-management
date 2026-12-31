@@ -9,6 +9,7 @@ import {Label} from '../components/Language';
 import {amount} from './FinancialReport';
 import {ChevronLeft,ChevronRight,Plus,ReceiptText} from 'lucide-react';
 
+import {registerName} from '../utils/registerName';
 const columns=[['monthly','Monthly','किस्त'],['loan','Loan','ऋण वापसी'],['interest','Interest','ब्याज'],['fine','Fine','जुर्माना'],['total','Total','कुल']];
 function Register({period,change}){
     const [year,month]=period.split('-').map(Number);
@@ -26,7 +27,7 @@ function Register({period,change}){
         {!register&&(query.isError||query.isPaused)?<button onClick={()=>query.refetch()}><Label en="Retry"/></button>:!register?<p>Loading…</p>:<>
             <div className="table-wrap" role="region" tabIndex={0} aria-label="Monthly register"><table><thead><tr><th>SN</th><th><Label en="Name" hi="नाम"/></th>
                 {columns.map(([key,en,hi])=><th key={key}><Label en={en} hi={hi}/></th>)}</tr></thead>
-                <tbody>{deposits.map((d,i)=><tr key={d._id}><td>{i+1}</td><td>{d.member?.name??d.receipt?.name??'—'}</td>
+                <tbody>{deposits.map((d,i)=><tr key={d._id}><td>{i+1}</td><td>{registerName(d.member?.name??d.receipt?.name??'—')}</td>
                     {columns.map(([key])=><td key={key}>{amount(register.entries[i][key])}</td>)}</tr>)}
                 {!deposits.length&&<tr><td colSpan={7} className="empty"><Label en="No records for this month" hi="इस महीने कोई रिकॉर्ड नहीं"/></td></tr>}</tbody>
                 <tfoot><tr><th colSpan={2}><Label en="Total" hi="कुल"/></th>{columns.map(([key])=><th key={key}>{amount(register.totals[key])}</th>)}</tr></tfoot>

@@ -14,6 +14,7 @@ import {capabilities} from '../universal-ui/nativeBridge';
 import {IdentityRequests} from '../components/IdentityRequests';
 import {useCommittee} from '../context/CommitteeContext';
 import NameRequest from '../components/NameRequest';
+import {SecurityForm} from '../universal-auth/Security';
 import {useAuth} from '../context/AuthContext';
 import{useEffect,useState}from'react';import api from'../services/api';import{Download,Settings,History}from'lucide-react';
 import {useLanguage} from '../components/Language';
@@ -203,7 +204,13 @@ export function SettingsPage(){
             <nav className="card" key={category}>{items.map(([id,title,Icon])=>
                 <Link key={id} state={{fromSettings:true}} to={'/settings/'+category+'/'+id}>
                     <Icon/><span>{title}</span><ChevronRight/>
-                </Link>)}</nav>)}
+                </Link>)}
+            </nav>)}
+        {!option&&!auth.user.globalId&&<details><summary>Complete account setup</summary>
+         <SecurityForm title="Send setup link" fields={[['globalId','User ID ending in @spiriti.com','text'],
+            ['email','Recovery email','email'],['currentPassword','Current password']]}
+            submit={v=>api.post('/auth/onboard',v).then(r=>r.data)}/>
+       </details>}
     </section>;
 }
 

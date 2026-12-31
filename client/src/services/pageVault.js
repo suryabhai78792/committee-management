@@ -25,6 +25,18 @@ async function store(mode,operation){
         tx.oncomplete=()=>resolve(request?.result);
     });
 }
+// A one-shot empty-store hint may only request a server snapshot early.
+// It is never a reason to trust a record or skip a guarded read.
+let emptyAtLaunch=false;
+export function preparePageStore(){
+    if(globalThis.indexedDB)void store('readonly',s=>s.index('age').count())
+        .then(size=>{emptyAtLaunch=size===0}).catch(()=>{});
+}
+export function takeEmptyHint(){
+    const empty=emptyAtLaunch;
+    emptyAtLaunch=false;
+    return empty;
+}
 export function purgePages(){
     void store('readwrite',s=>s.clear()).catch(()=>{});
 }
@@ -47,9 +59,20 @@ export async function pageSlot(scope,path,filters,account,environment,current){
             const time=Date.now();
             const record=await seal({time,data,cursor},aad);
             if(record.ciphertext.byteLength>1024*1024)return;
+            const revision=crypto.randomUUID();
             await store('readwrite',s=>{
                 if(!allowed())return;
-                s.put({...record,time},key);
+                // Compare and replace in the same transaction. A response that
+                // began on an older snapshot must not undo another tab's commit.
+                const read=s.get(key);
+                read.onsuccess=()=>{
+                    if(!allowed()||read.result?.revision!==saved?.revision||
+                        read.result?.time!==saved?.time)return;
+                    s.put({...record,time,revision},key);
+                    trim(s);
+                };
+            });
+            function trim(s){
                 let count=0;
                 const scan=s.index('age').openKeyCursor(null,'prev');
                 scan.onsuccess=()=>{
@@ -58,7 +81,7 @@ export async function pageSlot(scope,path,filters,account,environment,current){
                     if(++count>24||time-row.key>=ttl)s.delete(row.primaryKey);
                     row.continue();
                 };
-            });
+            }
         }
     };
 }

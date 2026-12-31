@@ -55,6 +55,7 @@ const committeeSchema = new Schema({
   duration: {type:Number,enum:[1,2,3]},
   startedAt: Date,
   financeRevision: Number,
+  financeEvents:{type:[Schema.Types.Mixed],default:undefined,select:false},
   projectedProfits: Boolean,
   closedPeriods: {type:[Schema.Types.Mixed],default:undefined},
   reconciledPeriods: {type:[Schema.Types.Mixed],default:undefined},
@@ -312,6 +313,8 @@ notificationSchema.index(
 
 
 const sessionSchema = new Schema({
+  androidChallenge:{type:Schema.Types.Mixed,select:false},
+  androidBinding:{type:Schema.Types.Mixed,select:false},
   selectedRole:{type:String,enum:['Admin','Member']},
   generation:{type:Number,default:0},
   rotation:{type:Number,default:0},

@@ -42,6 +42,8 @@ export async function verifyAtomic({a,b,c,group,member,api,uri,rs,password}){
     }finally{FinancialOperation.create=create}
     assert.deepEqual(await count(),[0,0,0,0]);
     assert.equal((await Committee.findById(committee)).financeRevision,0);
+    const events=async()=> (await Committee.findById(committee).select('+financeEvents').lean()).financeEvents||[];
+    assert.deepEqual(await events(),[]);
     const lookup='operations/'+body.operationId;
     await api(a,lookup,undefined,404);
     console.log('PASS precommit interruption rolls back receipt, audit, event, operation and committee lock');
@@ -78,6 +80,12 @@ export async function verifyAtomic({a,b,c,group,member,api,uri,rs,password}){
     const simultaneous=await Promise.all([api(a,path,small,201),api(a,path,small,201)]);
     assert.equal(simultaneous[0].id,simultaneous[1].id);
     assert.deepEqual(await count(),[1,3,1,3]);
+    assert.deepEqual(await events(),[
+        {revision:1,resource:'deposits'},
+        {revision:2,resource:'committee'},
+        {revision:3,resource:'committee'}
+    ]);
+    console.log('PASS transactional event order after interruption, restart and competing retries');
     assert.equal(await Expense.countDocuments({committee}),2);
     const {dashboard}=await api(a,'summary');
     assert.equal(dashboard.committee.balance,decimal(cents(body.actual)-7502n));

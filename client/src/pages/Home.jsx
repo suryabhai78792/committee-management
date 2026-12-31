@@ -16,29 +16,29 @@ import Distribution from './Distribution';
 import {FinancialCalculation} from '../components/FinancialCalculation';
 import {paymentWindow} from '../utils/paymentWindow';
 
-function CommitteeCards({data:t,expenses=[]}){
+export function CommitteeCards({data:t,expenses=[]}){
     return <>
-        <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={amount(t.received)}>
-            <Link data-report-content="" to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
+        <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={t?amount(t.received):'•••'}>
+            {t&&<Link data-report-content="" to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
                 <Metrics data={t} labels={{paid:'Total Installment',received:'Total Amount'}} finalAmountKey="received" fields={['paid','interest','fine','received']}/>
-            </Link>
+            </Link>}
         </Card>
-        <Card icon={HandCoins} tone="orange" title={<Label hi="कमेटी ऋण विवरण" en="Committee Loan Details"/>} value={amount(t.outstanding)}>
-            <Link data-report-content="" to="?report=loans" style={{display:'block',color:'inherit',textDecoration:'none'}}>
+        <Card icon={HandCoins} tone="orange" title={<Label hi="कमेटी ऋण विवरण" en="Committee Loan Details"/>} value={t?amount(t.outstanding):'•••'}>
+            {t&&<Link data-report-content="" to="?report=loans" style={{display:'block',color:'inherit',textDecoration:'none'}}>
                 <Metrics data={t} finalAmountKey="outstanding" fields={['issued','returned','outstanding']}/>
-            </Link>
+            </Link>}
         </Card>
-        <Card icon={Coins} title="Committee Expense Details" value={amount(t.expense)}><Link data-report-content="" aria-label="Committee Expense Report" to="?report=expenses" style={{display:"block",color:"inherit",textDecoration:"none"}}>
+        <Card icon={Coins} title="Committee Expense Details" value={t?amount(t.expense):'•••'}>{t&&<Link data-report-content="" aria-label="Committee Expense Report" to="?report=expenses" style={{display:"block",color:"inherit",textDecoration:"none"}}>
             {expenses.map(({date,category,purpose,amount:value},i)=><div className="metric" key={i}>
                 <span>{category || purpose}</span><b>{amount(value)}</b>
             </div>)}
-            <Metrics data={t} finalAmountKey="expense" fields={['expense']} labels={{expense:'Total Committee Expense'}}/></Link>
+            <Metrics data={t} finalAmountKey="expense" fields={['expense']} labels={{expense:'Total Committee Expense'}}/></Link>}
         </Card>
-        <Card icon={Wallet} tone="committee-balance" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={amount(t.balance)}>
-            <Link data-report-content="" aria-label="Committee Balance Distribution" to="?report=distribution" style={{display:"block",color:"inherit",textDecoration:"none"}}><Metrics data={t} labels={{expense:'Total Committee Expense',outstanding:'Remaining Loan',deductions:'Combined Deduction'}} finalAmountKey="balance" fields={t.deductions!=null
+        <Card icon={Wallet} tone="committee-balance" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={t?amount(t.balance):'•••'}>
+            {t&&<Link data-report-content="" aria-label="Committee Balance Distribution" to="?report=distribution" style={{display:"block",color:"inherit",textDecoration:"none"}}><Metrics data={t} labels={{expense:'Total Committee Expense',outstanding:'Remaining Loan',deductions:'Combined Deduction'}} finalAmountKey="balance" fields={t.deductions!=null
                 ?['received',['outstanding','expense','deductions'],'balance']
                 :['opening',['received','expense','capital'],['issued','returned','minusLoan'],'liabilities','balance']}/>
-            </Link>
+            </Link>}
         </Card>
     </>;
 }
@@ -173,13 +173,13 @@ function MonthlyCollection({data}){
     const {mode}=useLanguage();
     if(!data?.amounts)return <p role="status"><Label hi="मासिक जमा का मिलान बाकी है" en="Monthly deposits need reconciliation"/></p>;
     const month=locale=>new Date(data.date).toLocaleDateString(locale,{month:'long',year:'numeric',timeZone:'Asia/Kolkata'});
-    const labels=[['सदस्य','Members'],['मासिक किस्त','Monthly Installment'],['लोन वापसी','Loan Repayment'],
-        ['ब्याज','Interest'],['फाइन','Fine'],['कुल','Total Received'],['नया लोन','New Loan'],['कुल शेष','Remaining Balance']];
+    const labels=mode==='en'?['Mem.','Inst.','Repay.','Int.','Fine','Total','Loan','Bal.']:
+        ['सदस्य','किस्त','वापसी','ब्याज','फाइन','कुल','नया लोन','शेष'];
     return <section className="card" style={{minWidth:0,maxWidth:'100%',overflowX:'auto'}} tabIndex={0}>
-        <h3>{mode!=='en'&&<>कुल जमा · {month('hi-IN')}<br/></>}Total Deposit · {month('en-IN')}</h3>
+        <h3 className="collection-title"><span>{mode==='en'?'Total Deposit':'कुल जमा'}</span><span>{month(mode==='en'?'en-IN':'hi-IN')}</span></h3>
         <table className="monthly-deposits">
-            <thead><tr>{labels.map(([hi,en])=><th key={en} scope="col">{mode!=='en'&&<>{hi}<br/></>}{en}</th>)}</tr></thead>
-            <tbody><tr><td>{data.members}</td>{data.amounts.map((v,i)=><td key={labels[i][1]}>{amount(v)}</td>)}</tr></tbody>
+            <thead><tr>{labels.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+            <tbody><tr><td>{data.members}</td>{data.amounts.map((v,i)=><td key={labels[i+1]}>{amount(v)}</td>)}</tr></tbody>
         </table>
     </section>;
 }

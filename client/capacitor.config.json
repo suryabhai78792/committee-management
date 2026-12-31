@@ -3,7 +3,9 @@
   "appName": "Committee Review",
   "webDir": "dist-native",
   "server": {
-    "url": "https://committee-review.onrender.com",
+    "hostname": "localhost",
+    "allowNavigation": ["committee-review.onrender.com"],
+    "errorPath": "index.html",
     "androidScheme": "https",
     "cleartext": false
   },

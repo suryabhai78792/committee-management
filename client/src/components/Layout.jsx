@@ -1,5 +1,5 @@
 import {useSocket} from '../context/SocketContext';
-import {isHomeReport} from '../pages/Home';
+import {CommitteeCards,isHomeReport} from '../pages/Home';
 import {whitePanel,listenAlerts,alertNew,enableAlerts} from '../universal-ui/nativeBridge';
 import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
@@ -18,8 +18,6 @@ import { useAuth } from '../context/AuthContext';
 
 import { unreadLabel } from '../utils/messageReceipts.js';
 import {usePage} from '../services/queryKeys';
-import {SecurityForm} from '../universal-auth/Security';
-import api from '../services/api';
 
 function useNotificationCount(){
  const items=usePage('/bulletins',{history:'1'}).data?.items;
@@ -91,24 +89,48 @@ export default function Layout() {
  return <Frame {...{ready,unread,selection,user,logout}}/>;
 }
 
-export function Startup({busy=true}){
- return <Frame restricted busy={busy} user={{name:''}} unread={0}/>;
+export function Startup({busy=true,role}){
+ return <Frame restricted busy={busy} user={{name:'',role}} unread={0}/>;
 }
 
 function Frame({ready,user,selection,logout,unread,restricted=false,busy=false}){
  const online=useConnected();
  const {mode}=useLanguage();
- const {pathname,search}=useLocation();
+ const {pathname,search,state,key}=useLocation();
  const home=restricted||pathname==='/'&&!isHomeReport(new URLSearchParams(search).get('report'));
- const nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false);
+ const nav=useNavigate(),panelRef=useRef(null);
+ const [now,setNow]=useState(new Date());
+ const drawer=!!(home&&!restricted&&state?.profile&&state.committee===selection?.id);
+ const closeDrawer=()=>nav(-1);
+ const panelMounted=drawer||(!restricted&&state?.fromProfile);
  useLayoutEffect(()=>{
    if(!home)return;
    setNow(new Date());
    const t=setInterval(()=>setNow(new Date()),1000);
    return ()=>clearInterval(t);
  },[home]);
+ useLayoutEffect(()=>{
+   const header=document.querySelector('.topbar,.route-bar');
+   if(!header)return;
+   const root=document.getElementById('root');
+   const observer=new ResizeObserver(()=>{
+     if(!header.isConnected||!root.querySelector('.connection'))return;
+     root.style.setProperty('--connection-height',header.getBoundingClientRect().height+'px');
+   });
+   observer.observe(header,{box:'border-box'});
+   const monitor=new MutationObserver(()=>{
+     if(root.querySelector('.connection'))root.style.setProperty('--connection-height',header.getBoundingClientRect().height+'px');
+     else root.style.removeProperty('--connection-height');
+   });
+   monitor.observe(root,{childList:true});
+   return ()=>{
+     monitor.disconnect();
+     observer.disconnect();
+     root.style.removeProperty('--connection-height');
+   };
+ },[home,pathname,search]);
  const admin=user?.role==='Admin';
- const links=[['Home','/',Home,'होम'],...(admin?[['Deposit','/deposit',Wallet,'जमा'],['Member','/members',Users,'सदस्य']]:[]),['History','/history',History,'इतिहास']];
+ const links=!user.role?[]:[['Home','/',Home,'होम'],...(admin?[['Deposit','/deposit',Wallet,'जमा'],['Member','/members',Users,'सदस्य']]:[]),['History','/history',History,'इतिहास']];
  const actions=[['History',History,'/history','इतिहास'],['Download',Download,'/download','डाउनलोड'],
   ['Settings',Settings,'/settings','सेटिंग'],...(admin?[['Activity',Clock,'/activity','गतिविधि']]:[]),
   ['Messages',MessageCircle,'/messages','संदेश']];
@@ -116,9 +138,10 @@ function Frame({ready,user,selection,logout,unread,restricted=false,busy=false})
    if(!drawer)return;
    const panel=document.querySelector('.drawer');
    const previous=document.activeElement;
-   panel.querySelector('button').focus();
+   if(selection.profile.current?.key===key)panel.scrollTop=selection.profile.current.scroll;
+   panel.querySelector('button').focus({preventScroll:true});
    function key(e){
-     if(e.key==='Escape')setDrawer(false);
+     if(e.key==='Escape')closeDrawer();
      if(e.key!=='Tab')return;
      const items=[...panel.querySelectorAll('button,select,input,summary')].filter(el=>el.getClientRects().length);
      const first=items[0],last=items[items.length-1];
@@ -128,10 +151,10 @@ function Frame({ready,user,selection,logout,unread,restricted=false,busy=false})
      }
    }
    document.addEventListener('keydown',key);
-   return ()=>{document.removeEventListener('keydown',key);previous?.focus()};
+   return ()=>{document.removeEventListener('keydown',key);previous?.focus({preventScroll:true})};
  },[drawer]);
- useLayoutEffect(()=>{if(drawer)return whitePanel(()=>setDrawer(false))},[drawer]);
- useLayoutEffect(()=>setDrawer(false),[pathname,search]);
+ useLayoutEffect(()=>{if(drawer)return whitePanel(()=>closeDrawer())},[drawer]);
+
  useEffect(()=>{if(!restricted)return listenAlerts(()=>nav('/notifications'))},[nav,restricted]);
  async function signout(){await logout();nav('/login')}
  const Content=restricted?'div':'main';
@@ -141,7 +164,7 @@ function Frame({ready,user,selection,logout,unread,restricted=false,busy=false})
      <div className="topline">
        <strong className="desktop-title">Committee Management</strong>
        <span className="desktop-status">{ready?'Online':'Offline'} <CalendarDays size={16}/></span>
-       <button onClick={()=>setDrawer(true)} aria-label="Profile" aria-expanded={drawer}><UserCircle/><Avatar name={user.name}/></button>
+       <button onClick={()=>nav('/',{state:{profile:true,committee:selection.id}})} aria-label="Profile" aria-expanded={drawer}><UserCircle/><Avatar name={user.name}/></button>
        <MobileClock mode={mode} now={now}/>
        <span className="local-clock"><span>{now.toLocaleDateString(mode==='en'?'en-IN':'hi-IN-u-nu-latn',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</span> | <b>{now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).toUpperCase()}</b></span>
        <MessageBell unread={unread} open={()=>{void enableAlerts();nav('/notifications')}}/>
@@ -150,33 +173,34 @@ function Frame({ready,user,selection,logout,unread,restricted=false,busy=false})
    </header>}
    {!home&&<RouteHeader key={pathname+search} role={user.role}/>}
    <Content className="page">
-     {restricted?<><PublicPanel/><ProgressLine busy={busy}/></>:<>
+     {restricted?<><PublicPanel/><ProgressLine busy={busy}/><div className="stack"><CommitteeCards/></div></>:<>
      {!online&&<p role="status" className="cache-note"><Label hi="सहेजी गई जानकारी · केवल पढ़ें" en="Saved data · read only"/></p>}
      <PaymentStatus/><LanguageScope kind={["/settings","/download","/activity"].includes(pathname)?"en":"both"}><Outlet/></LanguageScope>
      </>}
    </Content>
    <nav className="bottom-nav" aria-label="Main">
-     {links.map(([label,path,Icon,hi])=><NavLink key={path} to={path} end={path==='/'} className={({isActive})=>isActive?'active':''}>
+     {!user.role&&<><Home/><History/></>}{links.map(([label,path,Icon,hi])=>restricted?
+       <span key={path} className="locked-link"><Icon size={21}/><Label hi={hi} en={label}/></span>:
+       <NavLink key={path} to={path} end={path==='/'} className={({isActive})=>isActive?'active':''}>
        <Icon size={21}/><Label hi={hi} en={label}/>
      </NavLink>)}
    </nav>
-   {drawer&&<LanguageScope kind="en"><div className="overlay drawer-overlay" onClick={()=>setDrawer(false)}>
-     <aside className="drawer universal-profile" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
-       <div className="drawer-top identity"><Avatar name={user.name}/><button aria-label="Close" onClick={()=>setDrawer(false)}><X/></button>
+   {panelMounted&&<LanguageScope kind="en"><div style={drawer?undefined:{display:"none"}} className="overlay drawer-overlay" onClick={closeDrawer}>
+     <aside ref={panelRef} className="drawer universal-profile" role="dialog" aria-modal="true" aria-label="Profile" onClick={e=>e.stopPropagation()}>
+       <div className="drawer-top identity"><Avatar name={user.name}/><button aria-label="Close" onClick={()=>closeDrawer()}><X/></button>
          <b>{user.name}</b>{user.email && <small>{user.email}</small>}
          {user.globalId&&<small>Global User ID · {user.globalId}</small>}
 
          <div className="profile-committee">{selection.list?.find(c=>c._id===selection.id)?.name}</div>
          <small>{user.role}</small>
        </div>
-       {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{setDrawer(false);nav(path)}}>
+       {actions.map(([label,Icon,path,hi])=><button className="drawer-link" key={label} onClick={()=>{
+         selection.profile.current={key,scroll:panelRef.current.scrollTop};
+         nav(path,{state:{fromProfile:true}});
+       }}>
          <Icon size={19}/><Label hi={hi} en={label}/>
        </button>)}
-       {!user.globalId&&<details><summary>Complete account setup</summary>
-         <SecurityForm title="Send setup link" fields={[['globalId','User ID ending in @spiriti.com','text'],
-            ['email','Recovery email','email'],['currentPassword','Current password']]}
-            submit={v=>api.post('/auth/onboard',v).then(r=>r.data)}/>
-       </details>}
+
 
        <button className="logout" onClick={signout}><LogOut size={18}/><Label hi="लॉग आउट" en="Logout"/></button>
      </aside>
