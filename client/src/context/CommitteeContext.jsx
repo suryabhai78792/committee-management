@@ -2,6 +2,7 @@ import {Label,useText} from '../components/Language';
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {useAuth,MembershipScope} from './AuthContext';
 import {CreateCommittee} from '../pages/More';
+import {Startup} from '../components/Layout';
 import api from '../services/api';
 
 const Context = createContext(null);
@@ -15,7 +16,7 @@ export function CommitteeProvider({children}) {
 }
 
 export function PendingHome(){
-    return <main className="login-wrap" aria-busy="true"><p role="status">Opening your committee…</p></main>;
+    return <Startup/>;
 }
 
 function Selection({hint,children}) {

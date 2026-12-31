@@ -11,6 +11,8 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import {LockedShell} from '../universal-ui/FastShell';
+import {Startup} from '../components/Layout';
+import {connected} from '../services/connectivity';
 import {purgePages} from '../services/pageVault';
 import { validateLogin } from '../utils/loginFeedback.js';
 
@@ -92,7 +94,7 @@ export function AuthProvider({children}){
     },[clearAuth,restoreSession,reset]);
     useEffect(()=>{
         if(!state.token||state.enroll)return;
-        const timer=setInterval(()=>{if(!document.hidden&&navigator.onLine)void restoreSession()},12*60000);
+        const timer=setInterval(()=>{if(!document.hidden&&connected())void restoreSession()},12*60000);
         return ()=>clearInterval(timer);
     },[state.token,state.enroll,restoreSession]);
     useEffect(()=>{
@@ -100,7 +102,11 @@ export function AuthProvider({children}){
         const controller=new AbortController();
         const {signal}=controller;
         // A hidden page is not evidence that the operating system locked.
-        addEventListener('offline',lock,{signal});
+        const expires=Date.parse(state.expiresAt);
+        const check=()=>{if(!Number.isFinite(expires)||Date.now()>=expires)lock()};
+        const timeout=setTimeout(check,Math.max(0,expires-Date.now()));
+        document.addEventListener('visibilitychange',check,{signal});
+        addEventListener('pageshow',check,{signal});
         if('IdleDetector' in window && navigator.permissions){
             navigator.permissions.query({name:'idle-detection'}).then(permission=>{
                 if(signal.aborted||permission.state!=='granted')return;
@@ -111,8 +117,8 @@ export function AuthProvider({children}){
                 return detector.start({threshold:60000,signal});
             }).catch(()=>{}); // Unsupported platform or permission unavailable.
         }
-        return ()=>controller.abort();
-    },[state.pinSet,lock]);
+        return ()=>{clearTimeout(timeout);controller.abort()};
+    },[state.pinSet,state.expiresAt,lock]);
     async function login(values){
         const ticket=++version.current;
         const data=await serial(()=>post('/auth/login',{...values,deviceId:getDeviceId(),deviceName:getDeviceName()}));
@@ -139,7 +145,8 @@ export function AuthProvider({children}){
         try{await post('/auth/logout',{})}finally{clearAuth()}
     }
     if(link)return <LinkAction link={link} post={post} leave={()=>location.replace('/login')}/>;
-    if(state.locked||(state.loading&&localStorage.getItem(sid)))return <LockedShell unlock={restoreSession} leave={clearAuth}/>;
+    if(state.locked||(state.loading&&localStorage.getItem(sid)))return <LockedShell unlock={restoreSession} leave={clearAuth}><Startup busy={!!state.loading}/></LockedShell>;
+    if(state.loading)return <Startup/>;
     if(state.enroll)return <main className="login-wrap"><section className="login-card stack">
         <h2>Set up App Lock</h2>
         {state.enroll&&state.user?.globalId&&<p>Enter your existing global MPIN or create one on first setup. Forgot Password resets your MPIN.</p>}

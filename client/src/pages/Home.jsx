@@ -1,4 +1,4 @@
-import {usePage,useScope,cachedPage} from '../services/queryKeys';
+import {usePage,useScope} from '../services/queryKeys';
 import {useQueryClient} from '@tanstack/react-query';
 import {Label,useLanguage} from '../components/Language';
 import {Wallet,Landmark,Coins,User,Calendar,HandCoins} from 'lucide-react';
@@ -87,7 +87,7 @@ function ExpenseReport({data,query}){
     return <div className="stack">
         <Link to="/">← Dashboard</Link>
         <h2>Committee Expense Details</h2>
-        {query.isError || query.isPaused || !data
+        {!data
             ? <PageState query={query} subject="expenses"/>
             : <section className="card">
                 <div className="metric">
@@ -122,17 +122,7 @@ export default function Home(){
     const client=useQueryClient();
     const scope=useScope();
     const {id}=useCommittee();
-    const [preview,restore]=useState(null);
-    const identity=JSON.stringify(scope);
-    useEffect(()=>{
-        if(report||summary.data||summary.isError)return;
-        let active=true;
-        void cachedPage(scope,'/summary',{},()=>active).then(slot=>{
-            if(active&&slot?.snapshot)restore({identity,data:slot.snapshot.data.dashboard});
-        });
-        return ()=>{active=false};
-    },[identity,report,summary.data,summary.isError]);
-    const period=summary.data?.dashboard?.beforeStart?null:summary.data?.dashboard?.period;
+    const period=summary.readOnly||summary.data?.dashboard?.beforeStart?null:summary.data?.dashboard?.period;
     const [assessmentError,assess]=useState(false);
     useEffect(()=>{
         if(user.role!=='Admin' || !period)return;
@@ -160,23 +150,23 @@ export default function Home(){
     if(view==='expenses')return <ExpenseReport data={summary.data?.dashboard} query={summary}/>;
     if(view==='distribution')return <Distribution/>;
     if(report)return <Report view={view}/>;
-    const cached=!summary.data&&!summary.isError&&preview?.identity===identity;
-    const data=summary.data?.dashboard||(cached&&preview.data);
-    const warning=summary.isError?'Could not confirm summary':summary.isPaused?'Offline · summary may be stale':'';
-    if(!data)return <PageState query={summary} subject="summary"/>;
+    const cached=summary.readOnly;
+    const data=summary.data?.dashboard;
     return <>
         <DashboardPanel key={id} role={user.role}/>
         <ProgressLine/>
+        {!data&&(summary.isError||summary.isPaused)&&<PageState query={summary} subject="summary"/>}
+        {data&&<>
         {cached&&<p role="status"><Label hi="पिछला सारांश" en="Last saved summary"/></p>}
         <div className="stack">
-        {warning && <PageState query={summary} subject="Live summary"/>}
         {assessmentError && <p role="alert"><Label en="Monthly assessment pending confirmation"/></p>}
         {user.role==='Member' && data.member && <PersonalCards data={data.member}/>}
-        {user.role==='Admin' && <DailyCollection key={id} data={warning||cached?null:data.daily} refresh={summary.refetch}/>}
+        {user.role==='Admin' && <DailyCollection key={id} data={data.daily} refresh={summary.refetch}/>}
         <CommitteeCards data={data.committee} expenses={data.expenses}/>
         {data.mature && <p><Label en="Committee matured · Settlement review required"/></p>}
         <MonthlyCollection data={data.monthlyCollection}/>
-    </div></>;
+    </div></>}
+    </>;
 }
 
 function MonthlyCollection({data}){

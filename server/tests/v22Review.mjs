@@ -43,9 +43,35 @@ export async function verify(ctx){
         await Committee.updateOne({_id:group.id},{$set:{duration:1,startedAt:new Date(Date.UTC(Math.floor(start/12),start%12,5)),
             dueDay:5,financeRevision:0,electorateVersion:0,openingCash:0,liabilities:0,policies:[{from:start,rate:2,daily:10}]}});
         await User.updateOne({_id:member.id},{$set:{monthlyInstallment:125}});
+        if(process.argv.includes('--v18-receipts')){
+            const second=await ctx.account('receiptfixture',group._id);
+            await User.updateOne({_id:second.id},{$set:{monthlyInstallment:125}});
+            for(const target of [member,second]){
+                const {bill}=await api(a,'loans/overview?member='+target.id);
+                await api(a,'deposits',{operationId:randomUUID(),member:target.id,period:p,day:bill.day,
+                    minimum:bill.minimum,principal:bill.principal,actual:bill.minimum});
+            }
+            for(const auth of [a,b]){
+                const {evaluate,wait,network}=await device(auth,true);
+                await wait('document.querySelector(".dash-panel")','home');
+                await evaluate('document.querySelector(".bottom-nav a[href=\\"/history\\"]").click()');
+                const count=auth===a?2:1;
+                await wait('document.querySelectorAll(".recent-receipts .open-receipt").length==='+count,'scoped receipt rows');
+                assert.deepEqual(await evaluate('[document.querySelectorAll(".recent-receipts").length,document.querySelectorAll(".open-receipt.card").length]'),[1,0]);
+                await network(true);
+                await wait('document.querySelector(".cache-note")','offline');
+                await evaluate('document.querySelector(".open-receipt").click()');
+                await wait('location.search.includes("receipt=")&&document.querySelector("main.page .stack button")','open receipt');
+                await evaluate('document.querySelector("main.page .stack button").click()');
+                await wait('document.querySelectorAll(".recent-receipts .open-receipt").length==='+count,'offline return');
+                await network(false);
+                console.log('PASS single box, scoped rows, offline detail and return',auth.user.role,count);
+            }
+            return;
+        }
         if(process.argv.includes('--fast')){
             const {review,sync}=await import('./fastReview.mjs');
-            if(!process.argv.includes('--baseline'))await sync(ctx);
+            if(!process.argv.includes('--baseline')&&!process.argv.includes('--timing-only'))await sync(ctx);
             for(const auth of [a,b])await review(await device(auth,true),auth.user.role);
             return;
         }
@@ -343,7 +369,7 @@ export async function verify(ctx){
                 await page.evaluate('[...document.querySelectorAll(".drawer-link")].find(el=>el.innerText.includes("Settings")).click()');
                 const menu='[...document.querySelectorAll(".settings-page nav a")].map(a=>a.innerText.split("\\n")[0])';
                 await page.wait('document.querySelector(".settings-page nav")','settings');
-                assert.deepEqual(await page.evaluate(menu),['Account Settings','Committee Settings','Application Settings']);
+                assert.equal(await page.evaluate('document.querySelectorAll(".settings-page nav").length'),3);
                 const admin=auth===a;
                 const groups=[
                     ['Switch Account','Set / Change MPIN','Active Devices',...(admin?['Subscription & Member Quota']:[])],
@@ -351,10 +377,10 @@ export async function verify(ctx){
                         ['Switch Committee','Committee Information','Interest & Fine Rules'],
                     ['Language','Help & Support','Privacy Policy','About Application']
                 ];
-                for(const [index,expected] of groups.entries()){
-                    await page.evaluate('document.querySelectorAll(".settings-page nav a")['+index+'].click()');
-                    await page.wait('location.pathname.startsWith("/settings/") && document.querySelector(".route-bar [aria-label=Back]") && document.querySelector(".settings-page h2").textContent!=="Settings"','category');
-                    assert.deepEqual(await page.evaluate(menu),expected);
+                assert.deepEqual(await page.evaluate(menu),groups.flat());
+                for(const index of groups.keys()){
+                    await page.evaluate('document.querySelectorAll(".settings-page nav")['+index+'].querySelector("a").click()');
+                    await page.wait('location.pathname.startsWith("/settings/") && document.querySelector(".route-bar [aria-label=Back]") && document.querySelector(".settings-page h2").textContent!=="Settings"','leaf');
                     await page.evaluate('document.querySelector(".route-bar [aria-label=Back]").click()');
                     await page.wait('location.pathname==="/settings"','back');
                 }

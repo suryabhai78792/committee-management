@@ -450,3 +450,29 @@ REASON: Owner acceptance and deployment decision
 CODEX REQUIRED: NO
 AUTHORIZATION: SEPARATE REQUIRED
 CHATGPT INSTRUCTION: Review FAST reports and exact manifest. No separate Codex task for routine verification. Obtain separate permission before Git writes or preview deployment. Confirm hosted SHA before Android acceptance.
+
+## UIR.14 V1.8 corrections | 31 Dec 2026 | engineering handoff
+Separate local overlay for C01–C10 corrections under Owner V1.8 V1.0 and Hybrid V3.0. Physical V1.7 review accepted 8 of 15 checks. C01 network, C02 compact unlock, C03 real restricted shell, C04 startup, C05 read-only data, C06 prefetch, C07 Settings groups, C08 full-screen Help, C09 invitation removal and C10 receipt grouping integrated locally. Targeted evidence only. Terminal validation and APK, native storage assurance, complete event replay and physical acceptance pending. P01 29/55 developed, 0/55 verified, 26 remaining. No official task credit. Existing C10 release blocker, Main and Production HOLD. See task-reports/UIR14-V18.md and test-reports/UIR14-V18.md.
+
+Baseline f075b632e0fc8c032d2d4a5af659dbccd383def5 on preview/messaging-ui. Direct owner FINAL CORRECTION MASTER EXECUTION PROMPT V1.0 plus offline reply recorded in DECISIONS. AGENTS V1.6.1 and V1.8 Terminal split. Shared Frame, scoped projection snapshots after authorization, native network callback. Frontend on remote review URL still depends on hosting. Failed stale assertion and measured checks in test report. Complete manifest, recovery and next command in F:\Committee-Recovery\UIR14-V18-20261231-1244. Approval NO for Terminal verification, YES for Git or deployment. Next benefit is an installable review candidate after successful gates.
+NEXT ACTION ROUTING
+PROTOCOL: DTRP V1.0
+NEXT TASK: UIR.14 V1.8 Stage 2 local validation and review APK
+EXECUTOR: POWERSHELL
+REASON: Deterministic final tests, comparison, build and checksum
+CODEX REQUIRED: NO
+AUTHORIZATION: EXISTING SCOPE
+CHATGPT INSTRUCTION: Run only the supplied Terminal cell. No separate Codex task for routine operations. On a confirmed failure use the failed step and local logs for scoped correction. Git writes and deployment require separate approval.
+
+## UIR.14 V1.8 | C10.03 Atomic verification correction | 31 Dec 2026
+Direct targeted owner instruction, V1.8 offline decision preserved. Only server/tests/atomicWorker.mjs changed in executable code. The fresh worker previously used an enrollment-only login for deposits. It now enrolls via the real auth/pin endpoint and uses the issued session. No production or client changes. Original terminal-20261231-131328 failure preserved. Corrected isolated --atomic and --ua exit 0. Interruption 73 and replay 0 unchanged. Native assertion absent on rerun. No release credit. P01 29/55 developed, 0/55 verified, 26 remaining, C10 HOLD.
+
+Evidence F:\Committee-Recovery\UIR14-V18-20261231-1244\atomic-fix-1319\REPORT.md. Other workspace edits in this correction are this handover and TASK-REGISTRY.md. Preserve previous evidence and use the corrected manifest. Terminal resumes at membership. APK, physical and hosted acceptance pending.
+NEXT ACTION ROUTING
+PROTOCOL: DTRP V1.0
+NEXT TASK: UIR.14 V1.8 remaining checks and review APK
+EXECUTOR: POWERSHELL
+REASON: Verified reusable stages and corrected isolated fixture
+CODEX REQUIRED: NO
+AUTHORIZATION: EXISTING SCOPE
+CHATGPT INSTRUCTION: Use Resume-V18-Atomic.ps1 once. No separate Codex task for routine verification. No Git or deployment approval.

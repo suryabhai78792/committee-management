@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef} from 'react';
 import {useSocket} from '../context/SocketContext';
 import api from './api';
+import {connected} from './connectivity';
 
 import {invalidatePages,acceptChange,resourceFor} from './pageChanges';
 
@@ -13,17 +14,17 @@ export function useSynchronization(client,scope) {
         let live=true, timer, running=false;
         const seen=new Set(), pending=new Set();
         async function flush() {
-            if (!live || running || !navigator.onLine) return;
+            if (!live || running || !connected()) return;
             running=true;
             try {
-                while (live && navigator.onLine && pending.size) {
+                while (live && connected() && pending.size) {
                     const batch=Array.from(pending).slice(0,2);
                     await Promise.all(batch.map(async q=>{
                         pending.delete(q);
                         if (!q.isActive() || !q.state.isInvalidated || q.state.fetchStatus!=='idle') return;
                         try { await q.fetch(); }
                         catch (e) {
-                            if (live && !pending.has(q) && q.isActive() && navigator.onLine && (!e.response || e.response.status>=500))
+                            if (live && !pending.has(q) && q.isActive() && connected() && (!e.response || e.response.status>=500))
                                 await q.fetch().catch(()=>{});
                         }
                     }));

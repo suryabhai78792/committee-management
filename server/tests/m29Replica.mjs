@@ -143,7 +143,7 @@ async function run() {
             password:chosen,confirm:chosen},status);
         return {member:{id:activation.id,email}};
     }
-    if(process.argv.includes('--v22'))return (await import('./v22Review.mjs')).verify({a,b,origin,until,api,member,group,login});
+    if(process.argv.includes('--v22'))return (await import('./v22Review.mjs')).verify({a,b,origin,until,api,member,group,login,account});
     if(process.argv.includes('--ua')){
         stage='UA';
         enableQuota([admin.id,other.id]);

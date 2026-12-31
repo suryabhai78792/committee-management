@@ -2,6 +2,7 @@ import {Label} from '../components/Language';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { skipToken, useQuery } from '@tanstack/react-query';
+import {connected} from '../services/connectivity';
 import { ArrowLeft, Check, Info, Pencil, Reply, Send, Trash2, Users, X } from 'lucide-react';
 import { MessageBubble, MessageInfo, Tool } from '../components/MessageInfo';
 import { observeChat, receiptStatus } from '../utils/messageReceipts.js';
@@ -140,6 +141,7 @@ function Chat({ feed }) {
     }
     async function send(event) {
         event.preventDefault();
+        if(!connected())return setError('Reconnect before sending');
         if (busy || !body.trim()) return;
         setError('');
         const ok = editing ? await change('edit', [draft.row], body.trim()) :

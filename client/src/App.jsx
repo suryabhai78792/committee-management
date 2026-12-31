@@ -84,28 +84,9 @@ function Shell() {
 
     const {
         user,
-        loading,
         authError,
         restoreSession
     } = useAuth();
-
-
-    if (loading) {
-
-        return (
-
-            <div
-                className="min-h-screen flex items-center justify-center"
-                role="status"
-            >
-
-                Loading application...
-
-            </div>
-
-        );
-
-    }
 
 
     if (authError) {
@@ -249,26 +230,19 @@ export default function App() {
 
     return (
 
+        <BrowserRouter future={{v7_startTransition:true,v7_relativeSplatPath:true}}>
         <LanguageProvider><Connection/><AuthProvider>
 
             <CommitteeProvider><SocketProvider>
 
                 <PageCache><MessageProvider>
-                <BrowserRouter
-                    future={{
-                        v7_startTransition: true,
-                        v7_relativeSplatPath: true
-                    }}
-                >
-
                     <Shell />
-
-                </BrowserRouter>
                 </MessageProvider></PageCache>
 
             </SocketProvider></CommitteeProvider>
 
         </AuthProvider></LanguageProvider>
+        </BrowserRouter>
 
     );
 

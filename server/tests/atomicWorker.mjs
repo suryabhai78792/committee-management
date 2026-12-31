@@ -38,7 +38,13 @@ try{
         return response.json();
     }
     const login=await post('auth/login',{username:'admin',role:'Admin',password});
-    const result=await post('deposits',body,{authorization:'Bearer '+login.token,'X-Committee-Id':committee});
+    // Each fresh worker needs its own enrolled session, just like m29Replica.
+    assert.equal(login.enroll,true);
+    const pin='493681'; // Synthetic fixture only.
+    const session=await post('auth/pin',{password,pin,confirm:pin},{authorization:'Bearer '+login.token});
+    assert.equal(session.enroll,false);
+    assert.equal(session.pinSet,true);
+    const result=await post('deposits',body,{authorization:'Bearer '+session.token,'X-Committee-Id':committee});
     process.send(result.receipt.id);
 }finally{
     server.close();

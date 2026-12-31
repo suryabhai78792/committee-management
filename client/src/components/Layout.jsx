@@ -5,6 +5,9 @@ import {Label,LanguageScope,useLanguage} from './Language';
 import '../universal-ui/surface.css';
 import PaymentStatus from './PaymentStatus';
 import RouteHeader from '../universal-ui/RouteHeader';
+import {ProgressLine} from '../universal-ui/FastShell';
+import {PublicPanel} from './DashboardPanel';
+import {useConnected} from '../services/connectivity';
 import {Avatar} from './MessageInfo';
 import {useLayoutEffect,useRef} from 'react';
 import {useCommittee} from '../context/CommitteeContext';
@@ -82,12 +85,22 @@ function MobileClock({mode,now}){
 
 export default function Layout() {
  const {ready}=useSocket();
+ const unread=useNotificationCount();
+ const selection=useCommittee();
+ const {user,logout}=useAuth();
+ return <Frame {...{ready,unread,selection,user,logout}}/>;
+}
+
+export function Startup({busy=true}){
+ return <Frame restricted busy={busy} user={{name:''}} unread={0}/>;
+}
+
+function Frame({ready,user,selection,logout,unread,restricted=false,busy=false}){
+ const online=useConnected();
  const {mode}=useLanguage();
  const {pathname,search}=useLocation();
- const home=pathname==='/'&&!isHomeReport(new URLSearchParams(search).get('report'));
- const unread=useNotificationCount();
- const selection = useCommittee();
- const {user,logout}=useAuth(), nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false);
+ const home=restricted||pathname==='/'&&!isHomeReport(new URLSearchParams(search).get('report'));
+ const nav=useNavigate(); const [now,setNow]=useState(new Date()),[drawer,setDrawer]=useState(false);
  useLayoutEffect(()=>{
    if(!home)return;
    setNow(new Date());
@@ -119,9 +132,10 @@ export default function Layout() {
  },[drawer]);
  useLayoutEffect(()=>{if(drawer)return whitePanel(()=>setDrawer(false))},[drawer]);
  useLayoutEffect(()=>setDrawer(false),[pathname,search]);
- useEffect(()=>listenAlerts(()=>nav('/notifications')),[nav]);
+ useEffect(()=>{if(!restricted)return listenAlerts(()=>nav('/notifications'))},[nav,restricted]);
  async function signout(){await logout();nav('/login')}
- return <div className="app-shell">
+ const Content=restricted?'div':'main';
+ return <div className="app-shell" inert={restricted?'':undefined} aria-hidden={restricted||undefined}>
    {home&&<header className="topbar" aria-hidden={drawer} style={drawer?{visibility:'hidden'}:undefined}>
      <span className="dashboard-white" aria-hidden="true"/>
      <div className="topline">
@@ -135,9 +149,12 @@ export default function Layout() {
 
    </header>}
    {!home&&<RouteHeader key={pathname+search} role={user.role}/>}
-   <main className="page">
+   <Content className="page">
+     {restricted?<><PublicPanel/><ProgressLine busy={busy}/></>:<>
+     {!online&&<p role="status" className="cache-note"><Label hi="सहेजी गई जानकारी · केवल पढ़ें" en="Saved data · read only"/></p>}
      <PaymentStatus/><LanguageScope kind={["/settings","/download","/activity"].includes(pathname)?"en":"both"}><Outlet/></LanguageScope>
-   </main>
+     </>}
+   </Content>
    <nav className="bottom-nav" aria-label="Main">
      {links.map(([label,path,Icon,hi])=><NavLink key={path} to={path} end={path==='/'} className={({isActive})=>isActive?'active':''}>
        <Icon size={21}/><Label hi={hi} en={label}/>

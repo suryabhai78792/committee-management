@@ -1,7 +1,6 @@
 import {Label,useText} from '../components/Language';
 import {usePage} from '../services/queryKeys';
 import MemberFinance from './MemberFinance';
-import MembershipRequests from '../components/MembershipRequests';
 import {useRef} from 'react';
 
 import { useEffect, useState } from 'react';
@@ -23,7 +22,7 @@ export default function Members() {
 
   const people=usePage('/members');
   const remaining=people.data?.capacity?.remaining;
-  const capacityError=people.isError||!Number.isInteger(remaining)
+  const capacityError=people.readOnly||!Number.isInteger(remaining)
     ?text('Member quota unavailable. Check again before adding.','सदस्य सीमा उपलब्ध नहीं है। जोड़ने से पहले दोबारा जाँचें।')
     :remaining<=0?text('Member quota reached.','सदस्य सीमा पूरी हो गई है।'):'';
   const members=people.data?.members || [];
@@ -75,7 +74,6 @@ export default function Members() {
   }
 
 
-  useEffect(()=>{if(people.isError) setError('Unable to load members')},[people.isError]);
   // Save Member
   async function save(e) {
     e.preventDefault();
@@ -167,8 +165,9 @@ export default function Members() {
 
       </div>
 
-      <MembershipRequests admin capacity={people.data?.capacity}/>
       {/* Error Message */}
+      {people.isError&&!people.data&&<p role="alert"><Label en="Unable to load members"/></p>}
+      {people.data&&people.readOnly&&<small><Label en="Last saved members" hi="सहेजी गई सदस्य सूची"/></small>}
 
       {error && (
         <p className="error"><Label en={error}/></p>

@@ -1,5 +1,6 @@
 
 import axios from 'axios';
+import {connected} from './connectivity';
 import {currentToken} from '../universal-auth/vault';
 
 const api = axios.create({
@@ -14,6 +15,7 @@ const api = axios.create({
 // Attach JWT token to every API request
 api.interceptors.request.use(
   config => {
+    if(!connected()&&!['get','head'].includes(config.method))throw Error('Reconnect before submitting');
     if ((config.financialGuard && !config.financialGuard()) ||
         (config.financialSession && config.financialSession !== localStorage.getItem('committee_session_id'))) {
       throw new Error('Financial session changed');

@@ -1,7 +1,8 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import api from './api';
+import {connected} from './connectivity';
 import {currentToken,seal,unseal,within,storageGuard} from '../universal-auth/vault';
-import {financialOutbox,terminal,accepted,operationName,canResumeOffline} from './financialOutbox';
+import {financialOutbox,terminal,accepted,operationName} from './financialOutbox';
 
 let database;
 function storage(){
@@ -59,7 +60,7 @@ export function useFinancialQueue(scope,confirmed){
     const [view,show]=useState({});
     useLayoutEffect(()=>{
         if(!user||!session||!committee)return;
-        let live=true,offlineIntent,seen,timer;
+        let live=true,seen,timer;
         const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('committee-financial-events'):null;
         const current=()=>{
             if(!live || session!==localStorage.getItem('committee_session_id') ||
@@ -82,7 +83,7 @@ export function useFinancialQueue(scope,confirmed){
         const read=()=>change(key,undefined,current);
         const update=fn=>change(key,fn,current);
         const queue=financialOutbox({
-            role,current,read,update,notify,online:()=>navigator.onLine,
+            role,current,read,update,notify,online:connected,
             lock:fn=>navigator.locks?navigator.locks.request('financial:'+key,fn):fn(),
             async lookup(path){
                 const {status,data}=await api.get(path,{...config,validateStatus:n=>n===200||n===404});
@@ -94,33 +95,32 @@ export function useFinancialQueue(scope,confirmed){
                 return (await api.post(item.path,{...item.body,operationId:item.id},config)).data;
             }
         });
-        async function refresh(inspect=false,reconnected=false){
+        async function refresh(inspect=false){
             try{
                 const item=await read();
                 if(!current())return;
                 display(item);
-                if(!inspect||!item||terminal(item)||!navigator.onLine)return;
-                const auto=reconnected && canResumeOffline(item,offlineIntent);
-                if(reconnected)offlineIntent=null;
-                if(auto)await queue.retry(item.id);
-                else await queue.inspect(item.id);
+                if(!inspect||!item||terminal(item)||!connected())return;
+                // Reconnection can inspect an interrupted write, never originate one.
+                await queue.inspect(item.id);
             }catch{
                 const item=await read().catch(()=>null);
                 display(item,'Confirmation unavailable. Check again before retrying.');
             }
         }
         const recover=()=>void refresh(true);
-        const reconnect=()=>void refresh(true,true);
+        const reconnect=()=>void refresh(true);
         const controller={
             identity,
             inspect:()=>refresh(true),
             async submit(path,input){
+                if(!connected())throw Error('Reconnect before submitting');
                 const started=Date.now();
                 const {operationId,...body}=input;
                 const id=operationId||crypto.randomUUID();
                 try{
                     const digest=await fingerprint(path,body);
-                    if(!navigator.onLine)offlineIntent=id;
+                    if(!connected())throw Error('Reconnect before submitting');
                     return await queue.submit({id,path,body,started,fingerprint:digest});
                 }catch(error){
                     if(current()){
@@ -132,6 +132,7 @@ export function useFinancialQueue(scope,confirmed){
                 }
             },
             async retry(id){
+                if(!connected())return;
                 try{await queue.retry(id)}
                 catch{await refresh(true)}
             },

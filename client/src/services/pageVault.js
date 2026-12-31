@@ -1,6 +1,7 @@
 import {seal,unseal,storageGuard} from '../universal-auth/vault.js';
 
-export const eligible=path=>['/summary','/members','/history','/deposits','/loans/overview'].includes(path);
+export const eligible=path=>['/committee','/committee/expenses','/summary','/members','/history','/deposits','/loans/overview'].includes(path)
+    ||/^\/members\/[a-f\d]{24}$/i.test(path);
 const ttl=24*3600000;
 const encoder=new TextEncoder();
 const database='committee-pages-v1';

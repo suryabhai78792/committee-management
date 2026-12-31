@@ -75,6 +75,7 @@ export function Report({view}){
         </td>);
     }
     return <div className="stack financial-report">
+        {report&&query.readOnly&&<small><Label en="Last saved report" hi="सहेजी गई रिपोर्ट"/></small>}
         <Link replace to={events?link('loans',year,month):member?link('finance',year,month):'/'}>← <Label en={events?'Monthly Loan Report':member?'Monthly Financial Report':'Dashboard'}/></Link>
         <h2>{events?<Label hi="ऋण लेनदेन" en="Loan transactions"/>:<Label en={member?'Member-wise Financial Details':title+' Details'}/>}</h2>
         <label className="field"><Label en="Month and year"/>
@@ -84,7 +85,7 @@ export function Report({view}){
                     if(y>=1000 && y<=9999 && m)set({report:view,year:y,month:m},{replace:true});
                 }}/>
         </label>
-        {query.isError || query.isPaused || !report?<PageState query={query} subject="report" empty={query.isSuccess?'No report available':null}/>:<>
+        {!report?<PageState query={query} subject="report" empty={query.isSuccess?'No report available':null}/>:<>
             {(data.warning || report.activity?.some(a=>a.beforeStart && a.posted)) && <p role="alert">Records need reconciliation.</p>}
             {!member && <>
                 {rows?.some(row=>row.calendarMonth===month) && <Card title={months[month-1]+' '+year} value={amount(selected[loan?'outstanding':'net'])}>

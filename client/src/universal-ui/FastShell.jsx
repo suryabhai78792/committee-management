@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useState} from 'react';
-import {Check,WifiOff,LockKeyhole} from 'lucide-react';
+import {Check,WifiOff} from 'lucide-react';
+import {monitor,connected} from '../services/connectivity';
 import {useIsFetching} from '@tanstack/react-query';
 import {SecurityForm} from '../universal-auth/Security';
 import {connectionIcons} from './nativeBridge';
@@ -22,7 +23,7 @@ export function Connection(){
             set('down');
         }
         async function probe(){
-            if(!navigator.onLine)return offline();
+            if(!connected())return offline();
             if(!lost)return;
             cancel();
             // A failed API request alone says nothing about device connectivity.
@@ -32,7 +33,7 @@ export function Connection(){
             try{
                 const res=await fetch(api.defaults.baseURL+'/health',{cache:'no-store',signal:request.signal});
                 if(!res.ok||(await res.json()).status!=='ok')throw Error();
-                if(request!==controller||request.signal.aborted||!navigator.onLine)return;
+                if(request!==controller||request.signal.aborted||!connected())return;
                 lost=false;
                 delay=1500;
                 set('back');
@@ -42,19 +43,17 @@ export function Connection(){
                     finish=setTimeout(()=>set(''),220);
                 },3000);
             }catch{
-                if(controller===request&&navigator.onLine){
+                if(controller===request&&connected()){
                     retry=setTimeout(probe,delay);
                     delay=Math.min(60000,delay*2);
                 }
             }finally{clearTimeout(timeout)}
         }
-        addEventListener('offline',offline);
-        addEventListener('online',probe);
+        const stop=monitor(online=>online?probe():offline());
         return ()=>{
             cancel();
             controller=null;
-            removeEventListener('offline',offline);
-            removeEventListener('online',probe);
+            stop();
         };
     },[]);
     useLayoutEffect(()=>connectionIcons(Boolean(state)),[state]);
@@ -64,8 +63,8 @@ export function Connection(){
     </div>;
 }
 
-export function ProgressLine(){
-    const active=useIsFetching({queryKey:['page']})>0;
+export function ProgressLine({busy=false}){
+    const active=useIsFetching({queryKey:['page']})>0||busy;
     const [visible,show]=useState(false);
     useEffect(()=>{
         if(!active){show(false);return}
@@ -75,15 +74,11 @@ export function ProgressLine(){
     return active&&visible?<div className="sync-line" role="progressbar" aria-label="Updating"/>:null;
 }
 
-export function LockedShell({unlock,leave}){
+export function LockedShell({unlock,leave,children}){
     const [entry,open]=useState(false);
     return <main className="locked-shell">
-        <div aria-hidden="true" inert="">
-            <div className="lock-brand"><LockKeyhole/> Committee Management</div>
-            {['Dashboard','Next installment','History'].map(title=>
-                <div className="card stack" key={title}><b>{title}</b><span>••••••</span></div>)}
-        </div>
-        <section className="login-card stack" role="dialog" aria-modal="true" aria-label="Unlock Committee">
+        {children}
+        <section className={'login-card stack'+(entry?'':' compact-lock')} role="dialog" aria-modal="true" aria-label="Unlock Committee">
             <h2>Unlock Committee</h2>
             {entry?<><SecurityForm title="Unlock" fields={[[ 'pin','M-PIN','pin']]} submit={v=>unlock(v.pin)}/>
                 <button onClick={leave}>Forgot M-PIN? Sign in again</button></>:

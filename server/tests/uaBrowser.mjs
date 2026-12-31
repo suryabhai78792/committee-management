@@ -62,17 +62,20 @@ export async function verify(ctx){
         console.log('PASS reload lock and correct PIN unlock');
 
         await page.network(true);
-        await page.wait(text('Unlock Committee'),'offline lock');
-
-        assert.equal(await page.evaluate(
-            'Boolean(document.querySelector(".chat, .welcome, main.page"))'
-        ),false);
+        await page.wait('document.querySelector(".connection.down")&&document.querySelector(".next-installment")','offline read only');
+        assert.equal(await page.evaluate('!!document.querySelector(".use-pin")'),false);
 
         await page.network(false);
         await page.wait('navigator.onLine','online restored');
-        await unlock(page);
-
-        console.log('PASS offline lock and online unlock');
+        await page.wait('document.querySelector(".next-installment")','retained dashboard');
+        console.log('PASS active offline read-only and reconnect');
+        if(process.argv.includes('--expiry-check')){
+            await page.network(true);
+            await page.evaluate('const clock=Date.now;Date.now=()=>clock()+86400000*90;dispatchEvent(new Event("pageshow"));true');
+            await page.wait('document.querySelector(".use-pin")&&!document.querySelector(".next-installment")','offline expiry');
+            console.log('PASS simulated expired offline session masks dashboard');
+            return;
+        }
 
         await api(b2,'auth/me');
 
@@ -96,7 +99,8 @@ export async function verify(ctx){
                 };
             })`);
             assert.ok(bytes>0);
-            assert.equal(await page.evaluate('!!document.querySelector(".page,.next-installment")'),false);
+            assert.equal(await page.evaluate('!!document.querySelector(".app-shell[inert] .page .dash-panel")'),true);
+            assert.equal(await page.evaluate('!!document.querySelector("main.page,.next-installment,.daily,.summary-strip")'),false);
             await page.evaluate(`(()=>{
                 const open=XMLHttpRequest.prototype.open,send=XMLHttpRequest.prototype.send;
                 XMLHttpRequest.prototype.open=function(method,url,...args){

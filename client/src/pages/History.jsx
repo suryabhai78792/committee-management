@@ -70,14 +70,18 @@ function ReceiptHistory(){
                 <button onClick={()=>{start('');end('')}}><Label en="Clear dates"/></button>
             </div>
         </Expandable>
-        {rows.map((d,i)=>d.receipt?<button className="card metric open-receipt" key={d._id} onClick={()=>show(d._id)}>
+        <section className="card recent-receipts">
+        <h3><Label en="Recent Receipts" hi="हाल की रसीदें"/></h3>
+        {records.data&&records.readOnly&&<small><Label en="Last saved receipts" hi="सहेजी गई रसीदें"/></small>}
+        {rows.map(d=>d.receipt?<button className="metric open-receipt" key={d._id} onClick={()=>show(d._id)}>
             <span>{d.receipt.name} · {d.receipt.month}{d.adjustedReceipt&&<Label hi=" · संशोधित" en=" · Corrected"/>}</span><b>{amount((d.adjustedReceipt||d.receipt).total)} →</b>
-        </button>:<section className="card" key={d._id}>
+        </button>:<section key={d._id}>
             <b role="heading" aria-level={3}>{d.member?.name} · <Label en="Historical record"/></b>
             {Object.entries(records.data.register.entries[deposits.indexOf(d)]).map(([k,v])=><div key={k} className="metric"><LanguageScope kind="hi"><Label en={k} hi={registerLabels[k]}/></LanguageScope><b>{amount(v)}</b></div>)}
         </section>)}
-        {records.isError||records.isPaused?<p role="alert"><Label en="Records unavailable"/> <button onClick={()=>records.refetch()}><Label en="Retry"/></button></p>:
+        {!records.data&&(records.isError||records.isPaused)?<p role="alert"><Label en="Records unavailable"/> <button onClick={()=>records.refetch()}><Label en="Retry"/></button></p>:
             !rows.length && <p role="status"><Label en={records.isLoading?'Loading…':'No records found'}/></p>}
+        </section>
     </div>;
 }
 import {useAuth} from '../context/AuthContext';
@@ -95,7 +99,7 @@ function ExpenseHistory(){
         {open && <div className="stack">
             <label className="field"><Label en="From"/><input type="date" value={from} onChange={e=>start(e.target.value)}/></label>
             <label className="field"><Label en="To"/><input type="date" value={to} onChange={e=>end(e.target.value)}/></label>
-            {invalid?<p role="alert"><Label en="Check date range"/></p>:query.isError?<p role="alert"><Label en="Cannot load expenses"/></p>:
+            {invalid?<p role="alert"><Label en="Check date range"/></p>:!query.data&&(query.isError||query.isPaused)?<p role="alert"><Label en="Cannot load expenses"/></p>:
                 !query.data?<Label en="Loading…"/>:!query.data.items.length?<Label en="No expenses"/>:query.data.items.map(item=>
                     <article key={item.id} style={{overflowWrap:'anywhere'}}>
                         <b>{item.date} · {item.category} · {amount(item.amount)}</b>

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import mongoose from 'mongoose';
 
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('base64url');
-const paths=new Set(['/members','/history','/summary','/deposits','/loans/overview']);
+const paths=new Set(['/committee','/committee/expenses','/members','/history','/summary','/deposits','/loans/overview']);
 
 // Version the authorized projection, including deletions and order. Never write
 // business events from a request hook. The committed collections remain the log
@@ -32,7 +32,8 @@ export function delta(data,current,previous,base){
 
 export function pageSync(req,res,next){
     const base=req.get('X-Page-Cursor');
-    if(req.method!=='GET'||!paths.has(req.path)||!base||!req.user.selectedCommittee)return next();
+    const supported=paths.has(req.path)||/^\/members\/[a-f\d]{24}$/i.test(req.path);
+    if(req.method!=='GET'||!supported||!base||!req.user.selectedCommittee)return next();
     const send=res.json.bind(res);
     res.json=function(body){
         if(res.statusCode!==200||!body||Array.isArray(body)||typeof body!=='object')return send(body);

@@ -174,7 +174,7 @@ export function SettingsPage(){
     const [name,key,...extra]=path.split('/');
     const group=root.find(row=>row[0]===name);
     const option=group?.[4].find(row=>row[0]===key);
-    if(extra.length||(name&&!group)||(key&&!option))return <Navigate replace to="/settings"/>;
+    if(extra.length||(name&&!option))return <Navigate replace to="/settings"/>;
     function destination(){
         switch(path){
             case 'account/switch':return <Accounts/>;
@@ -199,10 +199,11 @@ export function SettingsPage(){
     }
     return <section className="stack settings-page">
         <h2>{option?.[1]||group?.[1]||'Settings'}</h2>
-        {option?destination():<nav className="card">{(group?.[4]||root).map(([id,title,Icon,description])=>
-            <Link key={id} state={{fromSettings:true}} to={'/settings/'+(group?name+'/':'')+id}>
-                <Icon/><span>{title}{description&&<small>{description}</small>}</span><ChevronRight/>
-            </Link>)}</nav>}
+        {option?destination():root.map(([category,,,,items])=>
+            <nav className="card" key={category}>{items.map(([id,title,Icon])=>
+                <Link key={id} state={{fromSettings:true}} to={'/settings/'+category+'/'+id}>
+                    <Icon/><span>{title}</span><ChevronRight/>
+                </Link>)}</nav>)}
     </section>;
 }
 
@@ -244,7 +245,7 @@ function CommitteeDetails({page,admin}){
     }catch(err){set(err.response?.data?.message||'Could not save')}
   }
   return <div className="stack">
-    {query.isError&&<p role="alert">Committee information unavailable</p>}
+    {query.isError&&!c&&<p role="alert">Committee information unavailable</p>}
     {c && <form key={c.updatedAt} className="card stack" onSubmit={save}>
       <b>{c.name}</b>
       {last && <>
@@ -255,7 +256,7 @@ function CommitteeDetails({page,admin}){
         </>}
         {c.policies.map((v,i)=><small key={i}><Label en="From"/> {Math.floor(v.from/12)}-{v.from%12+1} · {v.rate}% · ₹{v.daily}/day</small>)}
       </>}
-      {admin&&last&&['fine','interest'].includes(page)&&<button className="primary"><Label en="Save settings"/></button>}
+      {admin&&last&&['fine','interest'].includes(page)&&<button className="primary" disabled={query.readOnly}><Label en="Save settings"/></button>}
     </form>}
     {page==='info'&&<><p>Committee ID · {c?._id}</p><ShareProfile/><IdentityRequests/>{admin?<CommitteeNotice/>:<MembershipRequests/>}</>}
     {admin&&page==='info'&&summary.data?.dashboard.mature && <button className="primary" onClick={async()=>{

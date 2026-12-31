@@ -22,7 +22,8 @@ function Register({period,change}){
             <b>{date(0).toLocaleDateString('en-IN',{month:'long',year:'numeric',timeZone:'UTC'})}</b>
             <button aria-label="Next month" onClick={()=>move(1)}><ChevronRight/></button>
         </div>
-        {query.isError?<button onClick={()=>query.refetch()}><Label en="Retry"/></button>:!register?<p>Loading…</p>:<>
+        {register&&query.readOnly&&<small><Label hi="पिछला रजिस्टर" en="Last saved register"/></small>}
+        {!register&&(query.isError||query.isPaused)?<button onClick={()=>query.refetch()}><Label en="Retry"/></button>:!register?<p>Loading…</p>:<>
             <div className="table-wrap" role="region" tabIndex={0} aria-label="Monthly register"><table><thead><tr><th>SN</th><th><Label en="Name" hi="नाम"/></th>
                 {columns.map(([key,en,hi])=><th key={key}><Label en={en} hi={hi}/></th>)}</tr></thead>
                 <tbody>{deposits.map((d,i)=><tr key={d._id}><td>{i+1}</td><td>{d.member?.name??d.receipt?.name??'—'}</td>
@@ -49,7 +50,7 @@ function AddRecord({member,done}){
     const [value,set]=useState('');
     const [busy,working]=useState(false);
     const [error,fail]=useState('');
-    if(query.isError)return <p role="alert"><Label en={query.error.response?.data?.message||'Could not verify bill'}/></p>;
+    if(query.readOnly)return <p role="alert"><Label en={query.error?.response?.data?.message||'Could not verify bill'}/></p>;
     if(!query.data)return <p><Label en="Loading…"/></p>;
     const {bill,info}=query.data;
     if(query.data.upcoming)return <p>Collection starts in {query.data.personal.nextMonth}.</p>;
@@ -122,7 +123,7 @@ export default function Deposit(){
             </div>
             {!show&&<div className="flex w-full items-center justify-between">
                 {user.role==='Admin'&&<button className="inline-flex items-center gap-1.5 rounded-md w-32 justify-center bg-gray-200 px-3 py-1.5 text-xs font-medium text-violet-700 transition hover:bg-gray-300" data-action="expense" aria-expanded={expense} onClick={()=>toggle(!expense)}><ReceiptText size={15}/>Expense</button>}
-                <button className="inline-flex items-center gap-1.5 rounded-md bg-green-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-green-800" data-action="add" disabled={!id} onClick={()=>{open(true);setReceipt(null);toggle(false)}}><Plus size={15}/>Add record</button>
+                <button className="inline-flex items-center gap-1.5 rounded-md bg-green-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-green-800" data-action="add" disabled={!id||people.readOnly} onClick={()=>{open(true);setReceipt(null);toggle(false)}}><Plus size={15}/>Add record</button>
             </div>}
         </div>
         {receipt && <><PaymentDetails bill={receipt}/><button className="primary" onClick={()=>setReceipt(null)}>Dismiss receipt</button></>}
@@ -142,7 +143,7 @@ export default function Deposit(){
                 <label className="field"><Label hi="श्रेणी" en="Category"/><input required name="category" maxLength={160}/></label>
                 <label className="field"><Label hi="उद्देश्य" en="Purpose"/><input required name="purpose" maxLength={160}/></label>
                 <label className="field"><Label hi="रसीद अपलोड उपलब्ध नहीं है" en="Receipt upload unavailable"/><input type="file" disabled/></label>
-                <button className="primary" disabled={posting}><Label en="Post expense"/></button>
+                <button className="primary" disabled={posting||people.readOnly}><Label en="Post expense"/></button>
                 <div role="status"><Label en={notice||message}/></div>
                 <Link to="/history?expenses=1"><Label en="Expense History"/></Link>
             </form>

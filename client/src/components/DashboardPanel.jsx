@@ -78,6 +78,10 @@ function Approval({item,onConfirmed}){
     </>;
 }
 
+export function PublicPanel(){
+    return <DashboardSurface ranked={[]} ads={ads} Artwork={Artwork}/>;
+}
+
 export default function DashboardPanel({role}){
     const announcements=useBulletins();
     const name=usePage('/committee/name-requests',{},role==='Member').data?.request;

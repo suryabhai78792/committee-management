@@ -1,5 +1,6 @@
 import {useSynchronization} from './querySync';
-import {useEffect} from 'react';
+import {useEffect,useState} from 'react';
+import {useConnected} from './connectivity';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useAuth} from '../context/AuthContext';
 import {useCommittee} from '../context/CommitteeContext';
@@ -53,7 +54,26 @@ export function pageOptions(scope,path,params={}) {
 
 export function usePage(path,params,enabled=true) {
     const scope=useScope();
-    return useQuery({...pageOptions(scope,path,params),enabled:enabled && Boolean(scope[4])});
+    const options=pageOptions(scope,path,params);
+    const active=enabled&&Boolean(scope[4]);
+    const query=useQuery({...options,enabled:active});
+    const online=useConnected();
+    const identity=JSON.stringify(options.queryKey);
+    const [preview,setPreview]=useState(null);
+    const denied=query.error?.response?.status>=400&&query.error.response.status<500;
+    // Display snapshots only. Never hydrate mutation gates or live query success from disk.
+    const restore=active&&!denied&&!query.data&&eligible(path)&&!(path==='/loans/overview'&&params?.member);
+    useEffect(()=>{
+        if(!restore){setPreview(null);return}
+        let live=true;
+        void cachedPage(scope,path,options.queryKey.at(-1),()=>live).then(slot=>{
+            if(live&&slot?.snapshot)setPreview({identity,data:slot.snapshot.data});
+        });
+        return ()=>{live=false};
+    },[identity,restore]);
+    const cached=restore&&preview?.identity===identity;
+    const data=denied?undefined:query.data||(cached?preview.data:undefined);
+    return {...query,data,cached,readOnly:!online||cached||query.isError||query.isPaused};
 }
 
 export function PageCache({children}) {
@@ -97,25 +117,32 @@ export function PageCache({children}) {
         }
 
         const pages=[
-            ['/summary',{}],
-            ['/committee',{}],
-            ['/bulletins',{}],
             ['/deposits',period],
-            ['/summary',period]
+            ['/summary',period],
+            ['/bulletins',{}]
         ];
 
         if(scope[2]==='Admin'){
-            pages.push(['/members',{}],['/history',{}]);
+            pages.unshift(['/members',{}]);
+            pages.push(['/history',{}]);
         } else {
-            pages.push(['/loans/overview',{}]);
+            pages.push(['/loans/overview',{}],['/summary',{...period,report:'committee'}]);
         }
 
         let stopped=false;
         async function preload(){
-            for(const [path,params] of pages){
-                if(stopped)break;
-                await client.prefetchQuery(pageOptions(scope,path,params));
+            // Mounted page observers get first access. QueryClient coalesces identical keys.
+            // Keep secondary prefetch out of the first dashboard request's critical path.
+            await client.prefetchQuery(pageOptions(scope,'/summary'));
+            if(stopped)return;
+            if(!client.getQueryData([...scope,'/committee',{}]))pages.unshift(['/committee',{}]);
+            async function worker(){
+                while(!stopped&&pages.length){
+                    const [path,params]=pages.shift();
+                    await client.prefetchQuery(pageOptions(scope,path,params));
+                }
             }
+            await Promise.all([worker(),worker()]);
         }
 
         void preload();

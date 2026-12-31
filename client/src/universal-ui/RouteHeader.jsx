@@ -1,6 +1,6 @@
-import {useLayoutEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
-import {ArrowLeft,CircleHelp,X} from 'lucide-react';
+import {ArrowLeft,CircleHelp} from 'lucide-react';
 import {Label} from '../components/Language';
 import {ProgressLine} from './FastShell';
 import {whitePanel} from './nativeBridge';
@@ -29,19 +29,21 @@ function Help({title,topic,context,close}){
     },[]);
     const [en,hi]=topics[topic];
     const video=tutorials.get(context);
-    return <dialog ref={ref} className="page-help" onCancel={close} aria-labelledby="help-title">
-        <button aria-label="Close help" onClick={close}><X/></button>
+    return <dialog ref={ref} className="page-help" onCancel={event=>{event.preventDefault();close()}} aria-labelledby="help-title">
+        <header className="route-bar"><button aria-label="Back" onClick={close}><ArrowLeft/></button></header>
+        <section>
         <h2 id="help-title">{title} Help</h2>
         <p><Label en={en} hi={hi}/></p>
         {video&&URL.canParse?.(video.url)&&new URL(video.url).protocol==='https:'?
             <><a href={video.url} target="_blank" rel="noopener noreferrer">{video.title}</a><p>{video.description}</p></>:
             <p><Label en="No tutorial available yet." hi="अभी कोई ट्यूटोरियल उपलब्ध नहीं है।"/></p>}
+        </section>
     </dialog>;
 }
 
 export default function RouteHeader({role}){
     const {pathname,state,search}=useLocation(),navigate=useNavigate();
-    const [help,show]=useState(false);
+    const help=state?.pageHelp===true;
     const page=pathname.replace(/\/$/,'');
     const topic=primary[page]||({'/download':'Downloads','/activity':'Activity','/notifications':'Notifications','':'Reports'}[page]||'Settings');
     const params=new URLSearchParams(search);
@@ -52,10 +54,10 @@ export default function RouteHeader({role}){
         ({finance:'Monthly Financial Details',loans:'Monthly Loan Details',members:'Member-wise Financial Details',
           transactions:'Loan transactions',expenses:'Committee Expense Details',distribution:'Committee Balance Distribution'}[report])||topic;
     function back(){
-        if(help)return show(false);
+        if(help)return navigate(-1);
         if(page.startsWith('/settings/')){
             if(state?.fromSettings&&history.state?.idx>0)return navigate(-1);
-            return navigate(page.slice(0,page.lastIndexOf('/')),{replace:true});
+            return navigate('/settings',{replace:true});
         }
         if(report==='transactions'||report==='members'){
             params.set('report',report==='transactions'?'loans':'finance');
@@ -67,9 +69,9 @@ export default function RouteHeader({role}){
     return <>
         <header className="route-bar">
             {primary[page]?<h1>{topic}</h1>:<button aria-label="Back" onClick={back}><ArrowLeft/></button>}
-            <button aria-label={title+' help'} onClick={()=>show(true)}><CircleHelp/></button>
+            <button aria-label={title+' help'} onClick={()=>navigate(pathname+search,{state:{...state,pageHelp:true},preventScrollReset:true})}><CircleHelp/></button>
         </header>
         <ProgressLine/>
-        {help&&<Help title={title} topic={topic} context={JSON.stringify([role,page,report])} close={()=>show(false)}/>}
+        {help&&<Help title={title} topic={topic} context={JSON.stringify([role,page,report])} close={back}/>}
     </>;
 }

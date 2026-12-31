@@ -14,7 +14,7 @@ export default function Distribution(){
     return <section className="card stack">
         <Link to="/">← Dashboard</Link>
         <h2>Committee Balance Distribution</h2>
-        {!query.isSuccess?<PageState query={query} subject="distribution"/>:!data?
+        {!query.data?<PageState query={query} subject="distribution"/>:!data?
             <p role="alert">Allocation records need reconciliation.</p>:<>
             <LanguageScope kind="hi"><p><Label en="Current ratios only. Shares reflect historical allocations."
                 hi="प्रतिशत वर्तमान अनुपात हैं। हिस्से दर्ज आवंटनों के अनुसार हैं।"/></p></LanguageScope>
