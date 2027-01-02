@@ -11,8 +11,8 @@ const request={accountId:'account',session,user,auth,body:{attempts:50,expiresAt
 
 test('server time caps grants and renewal, including each stricter deadline',()=>{
     assert.equal(attemptLimit,3);
-    assert.equal(offlineWindow(session,auth,end,now).expiresAt,now+day);
-    assert.equal(offlineWindow(session,auth,end,now+100).expiresAt,now+100+day);
+    assert.equal(offlineWindow(session,auth,end,now).expiresAt,end);
+    assert.equal(offlineWindow(session,auth,end,now+100).expiresAt,end);
     assert.equal(offlineWindow(session,auth,now+33,now).expiresAt,now+33);
     for(const field of ['absoluteUntil','expiresAt','activeUntil'])
         assert.equal(offlineWindow({...session,[field]:now+1},auth,end,now).expiresAt,now+1);
@@ -44,7 +44,8 @@ test('no binding means no grant, even with a matching authenticated session',asy
             assert.equal(claims.committee,'committee');
             assert.equal(claims.permission,'offline-read-only');
             assert.equal(claims.attempts,3);
-            assert.equal(claims.expiresAt,now+day);
+            assert.equal(claims.expiresAt,end);
+            assert.equal(claims.snapshotPolicy,'snapshot-until-revalidation-v2');
             return 'fixture';
         }
     };

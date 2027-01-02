@@ -28,30 +28,30 @@ export default function Members() {
   const members=people.data?.members || [];
   const [form, setForm] = useState(blank);
   const [lookup,setLookup]=useState('idle');
-  const [available,setAvailable]=useState(null);
+  const [challenge,setChallenge]=useState(null);
+  const pending=challenge?.status==='pending';
+  async function request(action){
+    if(submitting.current)return;
+    submitting.current=true;setSaving(true);setFormError('');
+    try{
+      const {data}=await api.post('/members/'+action,{mobile:form.mobile,
+        monthlyInstallment:form.monthlyInstallment,request:challenge?.request});
+      if(action==='lookup')setLookup('accepted');
+      else if(action==='cancel'){setChallenge(null);setLookup('idle')}
+      else if(action==='send')setChallenge(data);
+      else {
+        setChallenge(prev=>({...prev,...data}));
+        if(data.status==='accepted')void people.refetch();
+      }
+    }catch(e){setFormError(e.response?.data?.message||'Request unavailable. Check your connection.')}
+    finally{submitting.current=false;setSaving(false)}
+  }
   useEffect(()=>{
-    const mobile=form.mobile;
-    if(!/^\+?[0-9]{10,15}$/.test(mobile?.replace(/[ ()-]/g,'')))return;
-    let active=true;
-    const timer=setTimeout(async()=>{
-      try{
-        const {data}=await api.post('/members/lookup',{mobile});
-        if(!active)return;
-        if(data.profile)setForm({...blank,...data.profile,mobile});
-        setLookup(data.profile?'linked':'new');
-      }catch{if(active)setLookup('failed')}
-    },350);
-    return ()=>{active=false;clearTimeout(timer)};
-  },[form.mobile]);
-  useEffect(()=>{
-    setAvailable(null);
-    if(!form.globalId||lookup!=='new')return;
-    let active=true;
-    const timer=setTimeout(()=>api.post('/members/availability',{globalId:form.globalId})
-      .then(({data})=>{if(active)setAvailable(data.available)})
-      .catch(()=>{if(active)setAvailable(false)}),400);
-    return ()=>{active=false;clearTimeout(timer)};
-  },[form.globalId,lookup]);
+    if(!pending)return;
+    const timer=setTimeout(()=>{setChallenge(r=>({...r,status:'expired'}))},
+      Math.max(0,Date.parse(challenge.expires)-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[challenge,pending]);
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
   const hold=useRef();
@@ -66,6 +66,7 @@ export default function Members() {
   const [notice, setNotice] = useState('');
 
   function closeForm() {
+    setChallenge(null);
     setLookup('idle');
     setForm(blank);
     setEditing(null);
@@ -82,13 +83,11 @@ export default function Members() {
     setSaving(true);
     try{
       if(editing)await api.put('/members/'+editing,{monthlyInstallment:form.monthlyInstallment});
-      else if(lookup==='linked')await api.post('/members/link',{globalId:form.globalId,mobile:form.mobile,monthlyInstallment:form.monthlyInstallment});
-      else if(lookup==='new'&&available)await api.post('/members',form);
       else return;
-      setNotice(editing?'Installment updated.':lookup==='linked'?'Member added.':'If eligible, the new Member will receive an activation link.');
+      setNotice(editing?'Installment updated.':'Membership verified. Member added.');
       closeForm();
       void people.refetch();
-    }catch(e){setFormError(e.response?.data?.message||'Unable to save. Check the email service and capacity.')}
+    }catch(e){setFormError(e.response?.data?.message||'Unable to save. Check the profile consent and capacity.')}
     finally{submitting.current=false;setSaving(false)}
   }
 
@@ -264,34 +263,30 @@ export default function Members() {
           title={editing?'Edit monthly installment':'Add Member'}
           close={()=>{if(!submitting.current)closeForm()}}>
           <form className="stack" onSubmit={save}>
-            {!editing&&<Field label="Mobile Number" type="tel" required value={form.mobile} disabled={saving}
-              onChange={e=>{setLookup('idle');setForm({...blank,mobile:e.target.value})}}/>}
+            {!editing&&<><Field label="Registered Mobile Number" type="tel" required value={form.mobile} disabled={saving||pending}
+              onChange={e=>{setLookup('idle');setChallenge(null);setForm({...blank,mobile:e.target.value})}}/>
+              <button type="button" disabled={saving||pending||!form.mobile} onClick={()=>request('lookup')}>Search User</button></>}
             {!editing&&capacityError&&<div role="status">{capacityError}{' '}
               <button type="button" disabled={people.isFetching} onClick={()=>void people.refetch()}>
                 <Label en="Check again"/>
               </button>
             </div>}
-            {lookup==='failed'&&<p role="alert">Lookup unavailable. Check your connection and enter the number again.</p>}
-            {!editing&&['new','linked'].includes(lookup)&&<>
-              <label className="field">Global User ID
-                <span style={{display:'flex',alignItems:'center'}}>
-                  <input style={{minWidth:0}} required maxLength={64} readOnly={lookup==='linked'}
-                    value={form.globalId.replace(/@spiriti\.com$/,'')}
-                    onChange={e=>{setAvailable(null);setForm({...form,globalId:e.target.value.trim().toLowerCase().replace(/(@spiriti\.com)+$/,'')})}}/>@spiriti.com
-                </span>
-              </label>
-              {available===false&&<p role="alert">User ID unavailable. Check spelling or choose another ID.</p>}
-              {lookup==='new'&&<small>Existing users can share access from Committee Information. Re-enter the number after sharing.</small>}
-            </>}
-            {!editing&&['new','linked'].includes(lookup)&&[['name','Full name'],['address','Address'],['email','Email']].map(([k,label])=>
-              <Field key={k} label={label} readOnly={lookup==='linked'} required type={k==='email'?'email':'text'} value={form[k]||''}
-                onChange={e=>setForm({...form,[k]:e.target.value})}/>)}
-            <label className="field">Monthly installment
-              <input required type="number" min="0" step="0.01" value={form.monthlyInstallment}
+            {!editing&&lookup==='accepted'&&<small>Only an eligible account can receive the request. Check status after consent to see the user’s details.</small>}
+            <label className="field">Monthly Installment Amount (₹)
+              <input required type="number" disabled={saving||pending} min={editing?'0':'0.01'} step="0.01" value={form.monthlyInstallment}
                 onChange={e=>setForm({...form,monthlyInstallment:e.target.value})}/>
             </label>
+            {!editing&&lookup==='accepted'&&<>
+              {!pending&&challenge?.status!=='accepted'&&<button type="button" className="primary" disabled={saving||!!capacityError||!(Number(form.monthlyInstallment)>0)} onClick={()=>request('send')}>Create invitation</button>}
+              {challenge&&<span role="status">Membership · {challenge.status}</span>}
+              {challenge?.profile&&<span style={{overflowWrap:'anywhere'}}>{challenge.profile.name} · {challenge.profile.globalId}</span>}
+              {pending&&<>
+                <button type="button" disabled={saving} onClick={()=>request('status')}>Check status</button>
+                <button type="button" disabled={saving} onClick={()=>request('cancel')}>Cancel request / change details</button>
+              </>}
+            </>}
             {formError&&<p role="alert">{formError}</p>}
-            <button disabled={saving||(!editing&&(!!capacityError||(lookup!=='linked'&&!available)))} className="primary">{editing?'Save installment':'Add Member'}</button>
+            {editing&&<button disabled={saving} className="primary">Save installment</button>}
           </form>
         </Modal>
       )}

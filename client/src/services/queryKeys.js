@@ -1,7 +1,7 @@
 import {useSynchronization} from './querySync';
 import {replayFinance} from './financeReplay';
 import {useEffect,useLayoutEffect,useState} from 'react';
-import {useWritable} from './connectivity';
+import {useWritable,writable} from './connectivity';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useAuth} from '../context/AuthContext';
 import {useCommittee} from '../context/CommitteeContext';
@@ -49,16 +49,27 @@ export function pageOptions(scope,path,params={}) {
             const [slot,started]=await Promise.all([
                 cachedPage(scope,path,filters,current),early?request('initial'):null
             ]);
-            const response=started||await request(slot?(slot.snapshot?.cursor||'initial'):null);
+            let response=started||await request(slot?(slot.snapshot?.cursor||'initial'):home?'initial':null);
             let result;
             try{result=await applyPage(response.data,slot?.snapshot)}
-            catch{result=await applyPage((await request(slot?'initial':null)).data)}
+            catch{
+                response=await request(slot||home?'initial':null);
+                result=await applyPage(response.data);
+            }
             if (!current()) throw Error('Obsolete response');
-            if(slot&&home)
-                await replayFinance(client,scope,slot.snapshot?.data,result.data,current);
-            if(slot&&result.cursor!==slot.snapshot?.cursor)await slot.commit(result).catch(()=>{});
+            if(home){
+                const prior=client.getQueryData([...scope,path,filters])||slot?.snapshot?.data;
+                await replayFinance(client,scope,prior,result.data,current);
+                const asOf=response.headers['x-financial-as-of'];
+                if(Number.isFinite(Date.parse(asOf))&&writable()&&current()){
+                    result.asOf=asOf;
+                    client.setQueryData(['financial-sync',...scope],asOf);
+                }
+            }
+            if(slot&&(result.asOf||result.cursor!==slot.snapshot?.cursor)&&(!home||writable()))
+                await slot.commit(result).catch(()=>{});
             if (!current()) throw Error('Obsolete response');
-            return result.data;
+            return home?{...result.data,syncAsOf:response.headers['x-financial-as-of']}:result.data;
         }
     };
 }
@@ -85,6 +96,11 @@ export function usePage(path,params,enabled=true) {
     const cached=restore&&preview?.identity===identity;
     const data=denied?undefined:query.data||(cached?preview.data:undefined);
     return {...query,data,cached,readOnly:!online||cached||query.isError||query.isPaused};
+}
+
+export function useFinancialTime(){
+    const scope=useScope();
+    return useQuery({queryKey:['financial-sync',...scope],enabled:false,gcTime:Infinity}).data;
 }
 
 export function PageCache({children}) {

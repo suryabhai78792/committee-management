@@ -92,8 +92,9 @@ export function AuthProvider({children}){
         };
         const invalid=()=>{reset({loading:true});void restoreSession()};
         addEventListener('storage',changed);
+        addEventListener('committee:access-denied',clearAuth);
         addEventListener('committee:unauthorized',invalid);
-        return ()=>{removeEventListener('storage',changed);removeEventListener('committee:unauthorized',invalid)};
+        return ()=>{removeEventListener('committee:access-denied',clearAuth);removeEventListener('storage',changed);removeEventListener('committee:unauthorized',invalid)};
     },[clearAuth,restoreSession,reset]);
     useEffect(()=>{
         if(!state.token||state.enroll)return;

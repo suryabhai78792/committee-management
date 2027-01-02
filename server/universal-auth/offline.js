@@ -1,13 +1,15 @@
 import {randomUUID} from 'node:crypto';
 import {policy,usable} from './core.js';
 
-const day=86400000;
+// Online enrollment and grant delivery are time bounded. A trusted device can
+// retain the authenticated read-only snapshot until authority changes.
+export const snapshotPolicy='snapshot-until-revalidation-v2';
 export const attemptLimit=Math.min(5,policy.attempts);
 
 // Only server-authenticated context and an independently verified hardware
 // binding enter this function. Never spread an HTTP body into the grant.
 export function offlineWindow(session,auth,reviewUntil,now){
-    const end=Math.min(now+day,+session.expiresAt,+session.absoluteUntil,
+    const end=Math.min(+session.expiresAt,+session.absoluteUntil,
         +session.activeUntil,reviewUntil);
     if(!Number.isSafeInteger(now)||!Number.isSafeInteger(end)||end<=now||
         !session.pinSet||session.enroll||!usable(session,auth,now)||
@@ -40,7 +42,7 @@ export function grantHandler({authority,clock=Date.now,reviewUntil,challenge=fal
         const window=offlineWindow(session,auth,reviewUntil,clock());
         if(!binding||!window||(revalidate&&!await revalidate(scope)))return deny();
         const envelope=await authority.sealIfCurrent(binding,{
-            ...scope,...window,id:randomUUID(),permission:'offline-read-only'
+            ...scope,...window,snapshotPolicy,id:randomUUID(),permission:'offline-read-only'
         });
         if(!envelope||clock()>=window.expiresAt)return deny();
         return res.json({envelope});

@@ -2,6 +2,8 @@ import {Label,useText} from '../components/Language';
 import {createContext,useContext,useEffect,useRef,useState} from 'react';
 import {useAuth,MembershipScope} from './AuthContext';
 import {CreateCommittee} from '../pages/More';
+import Invitations from '../universal-auth/Invitations';
+import {ProfileSecurity} from '../universal-auth/Security';
 import {Startup} from '../components/Layout';
 import api from '../services/api';
 import {useQueryClient} from '@tanstack/react-query';
@@ -22,7 +24,8 @@ export function PendingHome(){
 }
 
 function Selection({hint,children}) {
-    const {user,sessionId,logout,restoreSession} = useAuth();
+    const auth=useAuth();
+    const {user,sessionId,logout,restoreSession}=auth;
     const queries=useQueryClient();
     const [list,setList] = useState(null);
     const [quota,setQuota] = useState(null);
@@ -177,6 +180,7 @@ function Selection({hint,children}) {
     if (!active) return <main className="card stack">
         <h2>{list?.length ? 'Select committee' : 'Home'}</h2>
         {list?.length ? picker : list && (user.role==='Admin' ? <CreateCommittee list={list} quota={quota} refresh={refresh}/> : <Label en="No committee available"/>)}
+        {list?.length===0&&<><ProfileSecurity auth={auth} api={api}/>{user.globalId&&<Invitations/>}</>}
         {error && <p role="alert"><Label en={error}/></p>}
         <button onClick={()=>{void refresh()}}><Label en="Retry"/></button>
         <button onClick={logout}><Label en="Logout"/></button>

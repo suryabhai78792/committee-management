@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import api from './api';
-import {writable as connected} from './connectivity';
+import {writable as connected,connected as reachable} from './connectivity';
 import {currentToken,seal,unseal,within,storageGuard} from '../universal-auth/vault';
 import {financialOutbox,terminal,accepted,operationName} from './financialOutbox';
 
@@ -83,7 +83,7 @@ export function useFinancialQueue(scope,confirmed){
         const read=()=>change(key,undefined,current);
         const update=fn=>change(key,fn,current);
         const queue=financialOutbox({
-            role,current,read,update,notify,online:connected,
+            role,current,read,update,notify,online:connected,canInspect:reachable,
             lock:fn=>navigator.locks?navigator.locks.request('financial:'+key,fn):fn(),
             async lookup(path){
                 const {status,data}=await api.get(path,{...config,validateStatus:n=>n===200||n===404});
@@ -109,7 +109,15 @@ export function useFinancialQueue(scope,confirmed){
             }
         }
         const recover=()=>void refresh(true);
-        const reconnect=()=>void refresh(true);
+        const reconnect=event=>{if(!event.detail?.refreshed)void refresh(true)};
+        const synchronize=event=>{
+            event.detail.push((async()=>{
+                if(!current()||!reachable())throw Error('Financial context unavailable');
+                const item=await read();
+                if(item&&!terminal(item))await queue.inspect(item.id);
+                if(!current()||!reachable())throw Error('Financial context changed');
+            })());
+        };
         const controller={
             identity,
             inspect:()=>refresh(true),
@@ -144,7 +152,7 @@ export function useFinancialQueue(scope,confirmed){
         active.current=controller;
         if(channel)channel.onmessage=()=>void refresh();
         recover();
-        window.addEventListener('online',reconnect);
+        window.addEventListener('committee:sync',synchronize);
         window.addEventListener('committee:connected',reconnect);
         window.addEventListener('pageshow',recover);
         window.addEventListener('focus',recover);
@@ -153,7 +161,7 @@ export function useFinancialQueue(scope,confirmed){
             active.current=null;
             clearTimeout(timer);
             channel?.close();
-            window.removeEventListener('online',reconnect);
+            window.removeEventListener('committee:sync',synchronize);
             window.removeEventListener('committee:connected',reconnect);
             window.removeEventListener('pageshow',recover);
             window.removeEventListener('focus',recover);

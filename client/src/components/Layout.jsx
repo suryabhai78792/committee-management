@@ -17,7 +17,7 @@ import { useLocation, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 import { unreadLabel } from '../utils/messageReceipts.js';
-import {usePage} from '../services/queryKeys';
+import {usePage,useFinancialTime} from '../services/queryKeys';
 
 function useNotificationCount(){
  const items=usePage('/bulletins',{history:'1'}).data?.items;
@@ -87,6 +87,13 @@ export default function Layout() {
  const selection=useCommittee();
  const {user,logout}=useAuth();
  return <Frame {...{ready,unread,selection,user,logout}}/>;
+}
+
+function OfflineTime(){
+ const stamp=useFinancialTime();
+ const date=stamp&&new Date(stamp);
+ const value=date&&date.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
+ return <p role="status" className="cache-note">{value?<time dateTime={stamp}><Label hi={'डेटा समय · '+value+' IST'} en={'Data as of: '+value+' IST'}/></time>:<Label hi="केवल पढ़ें · समय उपलब्ध नहीं" en="Read only · Sync time unavailable"/>}</p>;
 }
 
 export function Startup({busy=true,role}){
@@ -174,7 +181,7 @@ function Frame({ready,user,selection,logout,unread,restricted=false,busy=false})
    {!home&&<RouteHeader key={pathname+search} role={user.role}/>}
    <Content className="page">
      {restricted?<><PublicPanel/><ProgressLine busy={busy}/><div className="stack"><CommitteeCards/></div></>:<>
-     {!online&&<p role="status" className="cache-note"><Label hi="सहेजी गई जानकारी · केवल पढ़ें" en="Saved data · read only"/></p>}
+     {!online&&<OfflineTime/>}
      <PaymentStatus/><LanguageScope kind={["/settings","/download","/activity"].includes(pathname)?"en":"both"}><Outlet/></LanguageScope>
      </>}
    </Content>

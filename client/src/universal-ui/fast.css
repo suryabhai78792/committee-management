@@ -1,7 +1,7 @@
 :root{--connection-height:56px}
 @media(max-width:767px){:root{--connection-height:clamp(49px,15.37vw,76px)}}
 #root:has(.route-bar):not(:has(.topbar)){--connection-height:56px}
-.connection{position:sticky;top:0;z-index:10000;display:flex;align-items:center;justify-content:center;gap:7px;color:white;background:#12633b;font-size:16px;font-weight:600;height:calc(var(--connection-height) + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);overflow:hidden}
+.connection{position:sticky;top:0;z-index:10000;display:flex;align-items:center;justify-content:flex-start;padding-inline:16px;gap:7px;color:white;background:#12633b;font-size:16px;font-weight:600;height:calc(var(--connection-height) + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);overflow:hidden}
 .connection.down{background:#b2212e}
 .connection.leaving{animation:withdraw .22s ease-in forwards}
 @keyframes withdraw{to{height:0;padding-top:0}}
@@ -32,6 +32,8 @@ body:has(.locked-shell,dialog.page-help[open]){overflow:hidden}
 .route-bar h1{grid-column:2;text-align:center;font-size:19px;font-weight:700;margin:0}
 .route-bar button,.page-help button{display:grid;place-items:center;min-height:46px}
 .route-bar button:last-child{grid-column:3}
+.route-bar.notices{grid-template-columns:48px minmax(0,1fr) 48px 48px}
+.route-bar.notices button:last-child{grid-column:4}
 .page-help{inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;background:white;border:0;border-radius:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);color:#182033;overscroll-behavior:contain}
 .page-help .route-bar button{grid-column:1}
 .page-help>section{padding:20px}
@@ -40,4 +42,4 @@ body:has(.locked-shell,dialog.page-help[open]){overflow:hidden}
 #root:has(.connection) .page-help{top:calc(var(--connection-height) + env(safe-area-inset-top,0px));height:calc(100dvh - var(--connection-height) - env(safe-area-inset-top,0px));padding-top:0}
 #root:has(.connection) .page-help .route-bar{top:0}
 .app-shell:has(.route-bar){background:linear-gradient(white,white) top/100% env(safe-area-inset-top,0px) no-repeat,#f7f7fb}
-@media print{.route-bar,.connection,.sync-line{display:none}}
+@media print{.membership-inbox,.route-bar,.connection,.sync-line{display:none}}

@@ -12,9 +12,13 @@ export async function verify(ctx){
             ...(auth?.token?{authorization:'Bearer '+auth.token}:{})},body:JSON.stringify(body)});
         return {...await r.json().catch(()=>({})),status:r.status,fixtureCookie:r.headers.get('set-cookie')?.split(';')[0]};
     };
+    const {randomBytes}=await import('node:crypto');
+    process.env.INAPP_OTP_HASH_KEY=randomBytes(32).toString('hex');
+    process.env.INAPP_OTP_DELIVERY_KEY=randomBytes(32).toString('hex');
+    if(process.argv.includes('--v20'))return (await import('./v20Review.mjs')).verify(ctx);
     if(process.argv.includes('--browser'))return (await import('./uaBrowser.mjs')).verify(ctx);
     if(process.argv.includes('--uir14')){
-        const mobile='0000000000',email='owner@example.invalid',globalId='owner@spiriti.com';
+        const mobile='919000000000',email='owner@example.invalid',globalId='owner@spiriti.com';
         await User.updateOne({_id:ctx.other._id},{$set:{mobile}});
         await api(c,'auth/onboard',{email,globalId,currentPassword:password},202);
         const setup=mail.last(email,'onboard');
@@ -23,16 +27,21 @@ export async function verify(ctx){
         await api(c,'auth/me',undefined,401);
         const owner=await login({username:globalId,role:'Admin'});
         await api(a,'auth/roles',{role:'Member'},403);
-        assert.deepEqual(await api(a,'members/lookup',{mobile}),{});
-        await api(owner,'auth/share',{committee:group.id,confirm:true,name:group.name});
-        assert.equal((await api(a,'members/lookup',{mobile})).profile.email,email);
-        assert.deepEqual(await api(owner,'members/lookup',{mobile}),{});
-        const form={globalId,mobile,monthlyInstallment:100};
+        const input={mobile,monthlyInstallment:100};
+        const {request:invitation}=await api(a,'members/send',input,202);
+        const {code}=await api(owner,'account/invitations/reveal',{request:invitation,consent:true});
+        const form={...input,request:invitation,code};
         const race=await Promise.all([1,2].map(()=>fetch(origin+'/api/members/link',{method:'POST',
             headers:{authorization:'Bearer '+a.token,'content-type':'application/json'},body:JSON.stringify(form)})));
         assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
         await api(a,'members/link',form,409);
-        assert.deepEqual(await api(a,'members/lookup',{mobile}),{});
+        const {Challenge}=await import('../universal-auth/inAppOtp.js');
+        await Challenge.updateOne({request:invitation},{$set:{issued:new Date(Date.now()-61000)}});
+        const duplicate=await api(a,'members/send',input,202);
+        const secondProof=await api(owner,'account/invitations/reveal',{request:duplicate.request,consent:true});
+        await api(a,'members/link',{...input,request:duplicate.request,code:secondProof.code},409);
+        await api(a,'members/cancel',{...input,request:duplicate.request});
+        assert.equal((await api(owner,'account/invitations')).items.length,0);
         const switched=await api(owner,'auth/roles',{role:'Member'});
         await api(owner,'auth/me',undefined,401);
         assert.equal(switched.user.role,'Member');
@@ -67,10 +76,12 @@ export async function verify(ctx){
         await api(null,'auth/complete',{purpose:'identify',token});
         await api(null,'auth/complete',{purpose:'identify',token},400);
         assert.equal(mail.messages.at(-1).globalId,globalId);
-        const activation=await provision(a,{username:'newid',name:'New',password,monthlyInstallment:100});
+        await api(a,'members',{username:'newid'},410);
+        const legacy=await User.create({username:'newid',name:'New',globalId:'newid@spiriti.com',
+            role:'Member',committee:group.id,password:(await User.findById(member.id,'+password')).password,requirePin:true});
         const identity={username:'NEWID@spiriti.com',role:'Member'};
         const first=await rawLogin(identity);
-        assert.equal(first.user.id,activation.member.id);
+        assert.equal(first.user.id,legacy.id);
         const device1=await enrollFixture(first);
         const second=await rawLogin(identity);
         await api(second,'auth/pin',{password,pin:'398175',confirm:'398175'},400);
@@ -83,7 +94,7 @@ export async function verify(ctx){
     }
     await api(a,'members/'+member.id,{password,confirmPassword:password},403,'PUT');
     await api(a,'members/'+member.id,{name:'Direct'},403,'PUT');
-    await api(a,'members',{password},403);
+    await api(a,'members',{password},410);
     const renewed=await call('renew',b);
     assert.equal(renewed.status,200);
     assert.equal((await call('renew',b)).status,401);
@@ -160,7 +171,9 @@ export async function verify(ctx){
     await api(memberAuth,'auth/change-password',{...p,currentPassword:next});
     await api(memberAuth,'auth/me',undefined,401);
     console.log('PASS mock email verification, recovery, expiry, replay, email change, password revocation');
-    const created=await provision(a,{username:'second',name:'New',password,monthlyInstallment:100});
+    const legacy=await User.create({username:'second',name:'New',email:'second@example.invalid',
+        role:'Member',committee:group.id,password:await (await import('bcryptjs')).default.hash(password,5),requirePin:true});
+    const created={member:legacy};
     const activated=await rawLogin({role:'Member',username:created.member.email});
     assert.ok(activated.enroll);
     await api(activated,'summary',undefined,401);

@@ -29,7 +29,8 @@ import {useEffect,useState} from 'react';
 import {monitor} from './services/connectivity';
 import {isLocalReview,reviewOrigin} from './services/reviewLaunch';
 
-import Login,{Recovery} from './pages/Login';
+import Signup from './universal-auth/Signup';
+import Login from './pages/Login';
 
 import Home from './pages/Home';
 
@@ -135,8 +136,9 @@ function Shell() {
             />
 
 
-            <Route path="/forgot-password" element={user?<Navigate to="/" replace/>:<Recovery/>}/>
-            <Route path="/forgot-user-id" element={user?<Navigate to="/" replace/>:<Recovery identity/>}/>
+            <Route path="/signup" element={user?<Navigate to="/" replace/>:<Signup/>}/>
+            <Route path="/forgot-password" element={<Navigate to="/login" replace/>}/>
+            <Route path="/forgot-user-id" element={<Navigate to="/login" replace/>}/>
             <Route path="/messages" element={<Guard><Messages /></Guard>} />
 
             <Route

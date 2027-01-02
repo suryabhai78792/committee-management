@@ -55,8 +55,8 @@ export default function Login() {
         <button className="primary full" disabled={busy}>
           {busy ? <Label en="Signing in…"/> : <><LockKeyhole size={17} /> <Label en="Sign In"/></>}
         </button>
-        <a href="/forgot-password">Forgot Password?</a>
-        <a href="/forgot-user-id">Forgot User ID?</a>
+        <a href="/signup">User Sign Up</a>
+        <small><button type="button" disabled title="Email recovery is not available in Review">Forgot Password</button> — Email recovery unavailable in Review.</small>
       </form>
     </div>
   );

@@ -84,7 +84,7 @@ export async function verify(ctx){
         await page.wait('document.querySelector("main.page .section-head")','first committee selected');
         await check(fresh,1);
         const selected=(await api(fresh,'committees')).committees[0]._id;
-        await page.evaluate('history.pushState({},"","/settings");dispatchEvent(new PopStateEvent("popstate"))');
+        await page.evaluate('history.pushState({},"","/settings/account/quota");dispatchEvent(new PopStateEvent("popstate"))');
         await capacity(1);
         for(let n=2;n<=5;n++){
             await name();
@@ -95,7 +95,7 @@ export async function verify(ctx){
         }
         await name();
         assert.ok(await page.evaluate(form+'.querySelector("button.primary").disabled && document.body.innerText.includes("Committee limit reached")'));
-        await page.evaluate('document.querySelector("button[aria-label=Profile]").click()');
+        await page.evaluate('history.pushState({},"","/settings/committee/switch");dispatchEvent(new PopStateEvent("popstate"))');
         await page.wait('document.querySelector("select[aria-label=Committee]")','switcher');
         assert.equal(await page.evaluate('document.querySelector("select[aria-label=Committee]").value'),selected);
         await create(fresh,6,409);

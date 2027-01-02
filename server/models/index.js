@@ -13,8 +13,11 @@ const termsSchema = new Schema({
 const userSchema = new Schema({
   globalPinHash:{type:String,select:false},
   globalId:{type:String,lowercase:true,trim:true,sparse:true,unique:true,immutable:true,
-    match:/^[a-z0-9][a-z0-9._-]{0,63}@spiriti\.com$/},
+    match:/^[a-z0-9][a-z0-9._-]{0,63}@(?:spiriti|spriti)\.com$/},
   emailVerifiedAt:Date,
+  reviewRegistration:Boolean,
+  mobileVerifiedAt:Date,
+  verifiedMobile:{type:String,unique:true,sparse:true,match:/^[1-9][0-9]{9,14}$/},
   address:String,
   photo:String,
   identityVersion:{type:Number,default:0},
@@ -34,6 +37,8 @@ const userSchema = new Schema({
   committee: { type: Schema.Types.ObjectId, ref: 'Committee', index: true }
 }, { timestamps: true });
 
+
+userSchema.index({committee:1,accountRef:1},{unique:true,partialFilterExpression:{accountRef:{$type:'objectId'},committee:{$type:'objectId'}}});
 
 const interestRateChangeSchema = new Schema({
   rate: {

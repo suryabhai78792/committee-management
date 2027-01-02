@@ -17,7 +17,7 @@ api.interceptors.request.use(
   config => {
     if(!connected()&&!['get','head'].includes(config.method))throw Error('Reconnect before submitting');
     if(!writable()&&!['get','head'].includes(config.method)&&
-        !config.url.startsWith('/auth/')&&!['/messages/sync','/corrections/preview'].includes(config.url))
+        !['/auth/login','/auth/renew','/auth/logout','/auth/pulse','/messages/sync','/corrections/preview'].includes(config.url))
       throw Error('Wait for access verification before submitting');
     if ((config.financialGuard && !config.financialGuard()) ||
         (config.financialSession && config.financialSession !== localStorage.getItem('committee_session_id'))) {

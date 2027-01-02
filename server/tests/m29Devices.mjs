@@ -77,6 +77,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
                 // Navigation replaces the execution context between CDP calls.
                 try { await until(() => evaluate('Boolean(' + expression + ')').catch(() => false)); }
                 catch {
+                    if(process.argv.includes('--otp-ui'))throw Error('page condition: '+label);
                     const state = await evaluate('({online:navigator.onLine, chat:!!document.querySelector(".chat"), worker:!!navigator.serviceWorker?.controller, login:location.pathname==="/login",path:location.pathname,welcome:!!document.querySelector(".welcome"),tokenPresent:!!localStorage.getItem("committee_token"),body:document.body.innerText.slice(0,1500)})').catch(() => null);
                     throw Error('page condition: ' + label + ' ' + JSON.stringify(state));
                 }
@@ -115,7 +116,7 @@ export async function browser({ scenario, origin, a, b, b2, c, api, send, until,
             }
             await cmd('Page.navigate', { url: origin + (scenario ? '/' : user ? '/messages' : '/login') });
             if(!user&&process.argv.includes('--v22'))await wait('document.querySelector(".login-card input")','guest');
-            else if(process.argv.includes('--membership') || process.argv[4]==='Quota' || (process.argv[4]==='CFD13'&&!process.argv.includes('--ua')&&user?.pinSet)){
+            else if((user&&process.argv.includes('--v22')&&process.argv.includes('--fast')) || process.argv.includes('--membership') || process.argv[4]==='Quota' || (process.argv[4]==='CFD13'&&!process.argv.includes('--ua')&&(user?.pinSet||process.argv.includes('--queue')&&process.argv.includes('--v20')))){
                 await wait('document.querySelector(".use-pin, input[name=pin], .resource-capacity, main.page")','authenticated fixture');
                 if(await evaluate('!!document.querySelector(".use-pin")')){
                     await evaluate('document.querySelector(".use-pin").click()');

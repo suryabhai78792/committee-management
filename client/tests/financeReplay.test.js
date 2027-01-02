@@ -14,6 +14,16 @@ test('reorder, collapse duplicates and refuse rollback or conflicting history',(
     assert.equal(financeBatch(base,snapshot(2,second)),null);
     assert.equal(financeBatch(base,snapshot(90)),null);
 });
+test('validate initial and overlapping events before accepting a checkpoint',()=>{
+    assert.throws(()=>financeBatch(undefined,snapshot(1,{revision:2,resource:'deposits'})));
+    assert.throws(()=>financeBatch(snapshot(1,first),snapshot(2,{...first,resource:'loans'},second)));
+    assert.throws(()=>financeBatch(base,snapshot(1,{revision:0,resource:'deposits'})));
+    assert.deepEqual(financeBatch(base,snapshot(1,{revision:1,resource:'correctionPosted'})),['correctionPosted']);
+});
+test('paused active pages block checkpoint advancement',async()=>{
+    const client={invalidateQueries:async()=>{},getQueryCache:()=>({findAll:()=>[{state:{fetchStatus:'paused'}}]})};
+    await assert.rejects(replayFinance(client,[],base,next,()=>true),/Incomplete/);
+});
 test('replay affects only related scoped queries, including deletions after restart',async()=>{
     const client=new QueryClient();
     const scope=['page','member','Member','session','committee',1];

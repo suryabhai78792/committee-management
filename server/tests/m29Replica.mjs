@@ -70,6 +70,7 @@ async function run() {
     pass('IN07 fresh private directory, PID, port, primary and model indexes');
     stage = 'fixtures';
     app.set('io', io);
+    app.locals.reviewV3=process.argv.includes('--review-v3');
     setupSocket(io);
     app.use(express.json());
     app.get('/api/health',(_req,res)=>res.json({status:'ok'}));
@@ -142,6 +143,10 @@ async function run() {
         const activation=await api(null,'auth/complete',{purpose:'invite',token:mail.last(email,'invite'),
             password:chosen,confirm:chosen},status);
         return {member:{id:activation.id,email}};
+    }
+    if(app.locals.reviewV3&&process.argv.includes('--consent')){
+        enableQuota([admin.id,other.id]);
+        return (await import('./v3Review.mjs')).verify({a,b,c,admin,other,app,origin,until,group,member,api,login,password,rawLogin});
     }
     if(process.argv.includes('--v22'))return (await import('./v22Review.mjs')).verify({a,b,origin,until,api,member,group,login,account});
     if(process.argv.includes('--ua')){

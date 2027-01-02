@@ -85,6 +85,7 @@ export function androidAuthority({Session,trust,clock=Date.now}){
             // Distinct asymmetric signing key and audience. Never a web bearer.
             return jwt.sign({sub:binding.context,cnf:binding.fingerprint,jti:claims.id,
                 permission:claims.permission,attempts:claims.attempts,
+                snapshotPolicy:claims.snapshotPolicy,
                 iat:Math.floor(claims.issuedAt/1000),exp:Math.floor(until/1000)},
                 trust.grantKey,{algorithm:'ES256',audience:app,issuer:'committee-offline-v1'});
         }

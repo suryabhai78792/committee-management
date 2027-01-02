@@ -1,6 +1,5 @@
 import {useState} from 'react';
-import {Link} from 'react-router-dom';
-import {MessageCircle} from 'lucide-react';
+import Invitations from '../universal-auth/Invitations';
 import {usePage} from '../services/queryKeys';
 import {useCommittee} from '../context/CommitteeContext';
 import {Label} from '../components/Language';
@@ -19,10 +18,7 @@ export default function Notifications(){
         }catch{setError(true)}
     }
     return <div className="stack">
-        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
-            <h2><Label hi="सूचनाएँ" en="Notifications"/></h2>
-            <Link to="/messages" aria-label="Messages" style={{padding:12}}><MessageCircle/></Link>
-        </div>
+        <Invitations/>
         {(error||history.isError)&&<p role="alert"><Label hi="सूचनाएँ अपडेट नहीं हुईं" en="Notifications could not be updated"/></p>}
         {history.data?.items.length===0&&<p><Label hi="कोई सूचना नहीं" en="No notifications"/></p>}
         {history.data?.items.map(n=><article className="card stack" key={n.kind+n.id} style={{overflowWrap:'anywhere'}}>

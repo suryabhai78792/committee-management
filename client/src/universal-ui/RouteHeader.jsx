@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
-import {ArrowLeft,CircleHelp} from 'lucide-react';
+import {ArrowLeft,CircleHelp,MessageCircle} from 'lucide-react';
 import {Label} from '../components/Language';
 import {ProgressLine} from './FastShell';
 import {whitePanel} from './nativeBridge';
@@ -67,8 +67,10 @@ export default function RouteHeader({role}){
     }
     useLayoutEffect(()=>whitePanel(state?.fromProfile||help||!primary[page]?back:null),[help,page,search,state]);
     return <>
-        <header className="route-bar">
+        <header className={page==='/notifications'?'route-bar notices':'route-bar'}>
             {primary[page]&&!state?.fromProfile?<h1>{topic}</h1>:<button aria-label="Back" onClick={back}><ArrowLeft/></button>}
+            {page==='/notifications'&&<><h1><Label hi="सूचनाएँ" en="Notifications"/></h1>
+                <button aria-label="Messages" onClick={()=>navigate('/messages')}><MessageCircle/></button></>}
             <button aria-label={title+' help'} onClick={()=>navigate(pathname+search,{state:{...state,pageHelp:true},preventScrollReset:true})}><CircleHelp/></button>
         </header>
         <ProgressLine/>

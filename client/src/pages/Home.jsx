@@ -18,23 +18,23 @@ import {paymentWindow} from '../utils/paymentWindow';
 
 export function CommitteeCards({data:t,expenses=[]}){
     return <>
-        <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={t?amount(t.received):'•••'}>
+        <Card icon={Landmark} tone="green" title={<Label hi="कमेटी विवरण" en="Committee Details"/>} value={t?amount(t.received):'₹ ••••••'}>
             {t&&<Link data-report-content="" to="?report=finance" style={{display:'block',color:'inherit',textDecoration:'none'}}>
                 <Metrics data={t} labels={{paid:'Total Installment',received:'Total Amount'}} finalAmountKey="received" fields={['paid','interest','fine','received']}/>
             </Link>}
         </Card>
-        <Card icon={HandCoins} tone="orange" title={<Label hi="कमेटी ऋण विवरण" en="Committee Loan Details"/>} value={t?amount(t.outstanding):'•••'}>
+        <Card icon={HandCoins} tone="orange" title={<Label hi="कमेटी ऋण विवरण" en="Committee Loan Details"/>} value={t?amount(t.outstanding):'₹ ••••••'}>
             {t&&<Link data-report-content="" to="?report=loans" style={{display:'block',color:'inherit',textDecoration:'none'}}>
                 <Metrics data={t} finalAmountKey="outstanding" fields={['issued','returned','outstanding']}/>
             </Link>}
         </Card>
-        <Card icon={Coins} title="Committee Expense Details" value={t?amount(t.expense):'•••'}>{t&&<Link data-report-content="" aria-label="Committee Expense Report" to="?report=expenses" style={{display:"block",color:"inherit",textDecoration:"none"}}>
+        <Card icon={Coins} title="Committee Expense Details" value={t?amount(t.expense):'₹ ••••••'}>{t&&<Link data-report-content="" aria-label="Committee Expense Report" to="?report=expenses" style={{display:"block",color:"inherit",textDecoration:"none"}}>
             {expenses.map(({date,category,purpose,amount:value},i)=><div className="metric" key={i}>
                 <span>{category || purpose}</span><b>{amount(value)}</b>
             </div>)}
             <Metrics data={t} finalAmountKey="expense" fields={['expense']} labels={{expense:'Total Committee Expense'}}/></Link>}
         </Card>
-        <Card icon={Wallet} tone="committee-balance" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={t?amount(t.balance):'•••'}>
+        <Card icon={Wallet} tone="committee-balance" title={<Label hi="कमेटी बैलेंस" en="Committee Balance"/>} value={t?amount(t.balance):'₹ ••••••'}>
             {t&&<Link data-report-content="" aria-label="Committee Balance Distribution" to="?report=distribution" style={{display:"block",color:"inherit",textDecoration:"none"}}><Metrics data={t} labels={{expense:'Total Committee Expense',outstanding:'Remaining Loan',deductions:'Combined Deduction'}} finalAmountKey="balance" fields={t.deductions!=null
                 ?['received',['outstanding','expense','deductions'],'balance']
                 :['opening',['received','expense','capital'],['issued','returned','minusLoan'],'liabilities','balance']}/>
@@ -150,14 +150,13 @@ export default function Home(){
     if(view==='expenses')return <ExpenseReport data={summary.data?.dashboard} query={summary}/>;
     if(view==='distribution')return <Distribution/>;
     if(report)return <Report view={view}/>;
-    const cached=summary.readOnly;
     const data=summary.data?.dashboard;
     return <>
         <DashboardPanel key={id} role={user.role}/>
         <ProgressLine/>
         {!data&&(summary.isError||summary.isPaused)&&<PageState query={summary} subject="summary"/>}
         {data&&<>
-        {cached&&<p role="status"><Label hi="पिछला सारांश" en="Last saved summary"/></p>}
+        {summary.isError&&<p role="alert"><Label hi="सारांश अपडेट नहीं हुआ" en="Summary refresh failed"/></p>}
         <div className="stack">
         {assessmentError && <p role="alert"><Label en="Monthly assessment pending confirmation"/></p>}
         {user.role==='Member' && data.member && <PersonalCards data={data.member}/>}

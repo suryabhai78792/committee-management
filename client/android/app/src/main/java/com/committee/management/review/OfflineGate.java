@@ -5,11 +5,21 @@ import java.util.Arrays;
 /** Native-only policy. No WebView-callable PIN checker. */
 final class OfflineGate {
     static final int LIMIT = 3; // Existing online policy is stricter than five.
-    private static final long DAY = 86_400_000L;
+    private static final long LEGACY_DAY = 86_400_000L;
     private static final Object SERIAL = new Object();
 
     record Window(String binding, long issued, long expires, long startElapsed,
-                  long startWall, int boot, int attempts) {
+                  long startWall, int boot, int attempts, boolean trustedSnapshot) {
+        Window(String binding,long issued,long expires,long startElapsed,long startWall,int boot,int attempts){
+            this(binding,issued,expires,startElapsed,startWall,boot,attempts,false);
+        }
+        // Only the native enrollment verifier may promote an authenticated
+        // snapshot while the signed delivery window is still open.
+        Window snapshot(String policy,String current,long elapsed,long wall,int bootNow){
+            if(trustedSnapshot || !"snapshot-until-revalidation-v2".equals(policy) ||
+                !accepts(current,elapsed,wall,bootNow))throw new IllegalStateException();
+            return new Window(binding,issued,expires,startElapsed,startWall,boot,attempts,true);
+        }
         boolean accepts(String current, long elapsed, long wall, int bootNow) {
             if (binding == null || binding.isEmpty() || !binding.equals(current) ||
                 boot < 0 || bootNow != boot || startElapsed < 0 || elapsed < startElapsed ||
@@ -17,7 +27,8 @@ final class OfflineGate {
                 attempts < 1 || attempts > LIMIT) return false;
             // Start at the request, before the server issued the grant. Clock
             // changes cannot lengthen it. No trusted elapsed clock across boots.
-            long lifetime = Math.min(DAY, expires - issued);
+            if(trustedSnapshot)return true;
+            long lifetime = Math.min(LEGACY_DAY, expires - issued);
             return elapsed - startElapsed < lifetime && wall - startWall < lifetime;
         }
     }

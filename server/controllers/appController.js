@@ -368,7 +368,7 @@ export const changeMessages = actionHandler(getMessagingCommittee, broadcast);
 
 // Only successful domain responses schedule an invalidation. No balances in the event.
 export function changes(req,res,committee) {
-    if(['/members/lookup','/members/availability'].includes(req.path))return;
+    if(['/members/lookup','/members/status','/members/send','/members/cancel'].includes(req.path))return;
     if(req.path==='/corrections/preview')return;
     const resource = req.path.split('/')[1];
     if (req.method==='GET' || !['members','deposits','loans','interest','committee','bulletins','corrections','notifications'].includes(resource)) return;

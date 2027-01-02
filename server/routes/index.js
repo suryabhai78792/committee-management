@@ -32,6 +32,10 @@ const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).cat
 
 router.post('/auth/login', loginLimit, asyncRoute(login));
 const securityLimit=rateLimit({windowMs:60000,limit:30,standardHeaders:true,legacyHeaders:false});
+router.use(['/auth/forgot','/auth/forgot-id','/auth/complete','/auth/verify-email','/auth/onboard'],
+  (req,res,next)=>req.app.locals.reviewV3?res.status(403).json({message:'Email verification and recovery are deferred in Review.'}):next());
+router.post('/auth/availability',securityLimit,asyncRoute(security.availability));
+router.post('/auth/signup',rateLimit({windowMs:900000,limit:8}),asyncRoute(security.signup));
 router.post('/auth/renew',securityLimit,asyncRoute(device.renew));
 router.post('/auth/pin',securityLimit,protect,asyncRoute(device.pin));
 router.post('/auth/pulse',protect,asyncRoute(device.pulse));
@@ -39,14 +43,19 @@ router.post('/auth/forgot',securityLimit,asyncRoute(security.forgot));
 router.post('/auth/forgot-id',securityLimit,asyncRoute(security.forgotId));
 router.post('/auth/complete',securityLimit,asyncRoute(security.complete));
 router.post('/auth/change-password',securityLimit,protect,asyncRoute(security.passwordChange));
+router.post('/auth/claim',loginLimit,protect,asyncRoute(security.claim));
 router.post('/auth/verify-email',securityLimit,protect,asyncRoute(security.verification));
 router.post('/auth/logout', protect, asyncRoute(logout));
 router.get('/auth/me', protect, asyncRoute(me));
 router.get('/auth/roles',protect,asyncRoute(roles));
-router.post('/auth/share',securityLimit,protect,asyncRoute(sharing.grant));
+const otpLimit=rateLimit({windowMs:60000,limit:30,keyGenerator:req=>String(req.auth.id),standardHeaders:true,legacyHeaders:false});
+const sendLimit=rateLimit({windowMs:600000,limit:8,keyGenerator:req=>String(req.auth.id),standardHeaders:true,legacyHeaders:false});
+router.get('/account/invitations',protect,otpLimit,sharing.inbox('list'));
+for(const action of ['reveal','reject','accept'])
+  router.post('/account/invitations/'+action,protect,otpLimit,sharing.inbox(action));
 router.post('/auth/onboard',securityLimit,protect,asyncRoute(security.onboarding));
-for(const action of ['lookup','availability','link'])
-  router.post('/members/'+action,securityLimit,protect,scoped,allow('Admin'),asyncRoute(sharing[action]));
+for(const action of ['lookup','send','cancel','status','link'])
+  router.post('/members/'+action,protect,allow('Admin'),otpLimit,...(action==='send'?[sendLimit]:[]),scoped,sharing.admin(action));
 router.post('/auth/roles',securityLimit,protect,asyncRoute(roles));
 router.get('/auth/sessions', protect, asyncRoute(listSessions));
 router.delete('/auth/sessions/:sessionId', protect, asyncRoute(revokeSession));
@@ -115,9 +124,9 @@ router.get('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identit
 router.post('/identity',protect,scoped,allow('Admin','Member'),asyncRoute(identity));
 router.get('/membership',protect,allow('Member'),asyncRoute(inbox));
 router.get('/membership/sent',protect,scoped,allow('Admin'),asyncRoute(sent));
-for(const action of ['code','accept','reject'])
+for(const action of ['reject'])
   router.post('/membership/'+action,protect,allow('Member'),asyncRoute(change(action)));
-for(const action of ['invite','cancel'])
+for(const action of ['cancel'])
   router.post('/membership/'+action,protect,scoped,allow('Admin'),asyncRoute(change(action)));
 router.get('/committee/name-requests',protect,scoped,allow('Admin','Member'),asyncRoute(names));
 router.post('/committee/name-requests',protect,scoped,allow('Admin'),asyncRoute(names));
@@ -125,7 +134,7 @@ router.post('/committee/name-requests/:id/approve',protect,scoped,allow('Member'
 router.put('/committee', protect, scoped, allow('Admin'), asyncRoute(c.updateCommittee));
 router.get('/members', protect, scoped, allow('Admin'), asyncRoute(c.listMembers));
 const inviteLimit=rateLimit({windowMs:60000,limit:20,keyGenerator:req=>String(req.user._id),standardHeaders:true,legacyHeaders:false});
-router.post('/members', protect, scoped, allow('Admin'), inviteLimit,asyncRoute(security.invite));
+router.post('/members', protect, scoped, allow('Admin'), inviteLimit,(_req,res)=>res.sendStatus(410));
 // Member अपनी Profile देख सकेगा
 router.get('/members/me', protect, scoped, asyncRoute(c.memberDetails));
 router.get('/members/:id', protect, scoped, asyncRoute(c.memberDetails));

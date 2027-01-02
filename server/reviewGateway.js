@@ -17,11 +17,18 @@ export function reviewConfig(env) {
 export function reviewGateway(inner,{origin,key,until}) {
   const gate = express();
   gate.use(helmet({referrerPolicy:{policy:'same-origin'}}));
-  const ticket = randomBytes(32).toString('hex');
+  const tickets=new Map();
   const name = '__Host-review';
-  const valid = req => Date.now() < until &&
-    (!req.headers.origin || req.headers.origin === origin) &&
-    (req.headers.cookie || '').split(';').some(c => c.trim() === name+'='+ticket);
+  const ticketOf=req=>(req.headers.cookie||'').split(';').map(c=>c.trim())
+    .find(c=>c.startsWith(name+'='))?.slice(name.length+1);
+  const valid = req => Date.now()<until && (!req.headers.origin||req.headers.origin===origin)
+    && tickets.has(ticketOf(req));
+  function revoke(ticket){
+    const sockets=tickets.get(ticket);
+    if(!sockets)return;
+    tickets.delete(ticket);
+    for(const socket of sockets)socket.destroy();
+  }
   gate.use((req,res,next) => {
     res.setHeader('Cache-Control','private, no-store');
     if (req.method === 'GET' && req.url === '/api/health') return res.json({status:'ok'});
@@ -33,10 +40,20 @@ export function reviewGateway(inner,{origin,key,until}) {
     if (req.headers.origin !== origin || typeof value !== 'string' ||
         !/^[a-f0-9]{64}$/.test(value) ||
         !timingSafeEqual(Buffer.from(value),Buffer.from(key))) return res.sendStatus(403);
+    revoke(ticketOf(req));
+    if(tickets.size>=1024)return res.sendStatus(429);
+    const ticket=randomBytes(32).toString('hex');
+    tickets.set(ticket,new Set());
     res.cookie(name,ticket,{secure:true,httpOnly:true,sameSite:'strict',path:'/',expires:new Date(until)});
     res.redirect(303,'/');
   });
   gate.use((req,res) => {
+    if(req.method==='POST'&&req.url==='/review-revoke'){
+      if(!valid(req)||req.headers.origin!==origin)return res.sendStatus(403);
+      revoke(ticketOf(req));
+      res.clearCookie(name,{secure:true,httpOnly:true,sameSite:'strict',path:'/'});
+      return res.sendStatus(204);
+    }
     if (valid(req)) return inner.emit('request',req,res);
     if (req.method === 'GET' && req.url === '/') return res.type('html').send(
       '<title>Committee review</title><form method="post" action="/review-access"><label>Review key <input name="key" type="password" autocomplete="off" required></label><button>Continue</button></form>');
@@ -48,7 +65,9 @@ export function reviewGateway(inner,{origin,key,until}) {
     if (!valid(req) || req.headers.origin !== origin || !req.url.startsWith('/socket.io/'))
       return socket.destroy();
     const timeout = setTimeout(() => socket.destroy(),Math.max(1,until-Date.now()));
-    socket.once('close',()=>clearTimeout(timeout));
+    const sockets=tickets.get(ticketOf(req));
+    sockets.add(socket);
+    socket.once('close',()=>{clearTimeout(timeout);sockets.delete(socket)});
     inner.emit('upgrade',req,socket,head);
   });
   return outer;

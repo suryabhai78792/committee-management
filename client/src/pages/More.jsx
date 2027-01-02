@@ -3,7 +3,7 @@ import {Label} from '../components/Language';
 import {usePage,usePayments} from '../services/queryKeys';
 import {LanguageSetting} from '../components/Language';
 import ResourceCapacity from '../components/ResourceCapacity';
-import MembershipRequests from '../components/MembershipRequests';
+import Invitations from '../universal-auth/Invitations';
 import {PinSetup} from '../universal-auth/Security';
 import {Link,Navigate,useParams} from 'react-router-dom';
 import {ChevronRight,UserRound,Users,Smartphone,KeyRound,Monitor,Wallet,
@@ -14,7 +14,6 @@ import {capabilities} from '../universal-ui/nativeBridge';
 import {IdentityRequests} from '../components/IdentityRequests';
 import {useCommittee} from '../context/CommitteeContext';
 import NameRequest from '../components/NameRequest';
-import {SecurityForm} from '../universal-auth/Security';
 import {useAuth} from '../context/AuthContext';
 import{useEffect,useState}from'react';import api from'../services/api';import{Download,Settings,History}from'lucide-react';
 import {useLanguage} from '../components/Language';
@@ -206,32 +205,7 @@ export function SettingsPage(){
                     <Icon/><span>{title}</span><ChevronRight/>
                 </Link>)}
             </nav>)}
-        {!option&&!auth.user.globalId&&<details><summary>Complete account setup</summary>
-         <SecurityForm title="Send setup link" fields={[['globalId','User ID ending in @spiriti.com','text'],
-            ['email','Recovery email','email'],['currentPassword','Current password']]}
-            submit={v=>api.post('/auth/onboard',v).then(r=>r.data)}/>
-       </details>}
     </section>;
-}
-
-function ShareProfile(){
-    const [committee,setCommittee]=useState(''),[name,setName]=useState(''),[message,setMessage]=useState('');
-    async function share(event){
-        event.preventDefault();
-        try{
-            const {data}=await api.post('/auth/share',{committee,name,confirm:Boolean(name)});
-            if(name){setMessage('Access granted for ten minutes.');setName('');setCommittee('')}
-            else setName(data.name);
-        }catch{setMessage('Check committee ID and verified account details.')}
-    }
-    return <form className="card stack" onSubmit={share}>
-        <label className="field">Target committee ID<input required value={committee} onChange={e=>{
-            setCommittee(e.target.value.trim());setName('');setMessage('');
-        }}/></label>
-        {name&&<p>Allow the Admin of {name} to see your name, ID, email and address and add you as a member within ten minutes?</p>}
-        <button className="primary">{name?'Allow sharing and membership':'Check committee'}</button>
-        <span role="status">{message}</span>
-    </form>;
 }
 
 function CommitteeDetails({page,admin}){
@@ -265,7 +239,7 @@ function CommitteeDetails({page,admin}){
       </>}
       {admin&&last&&['fine','interest'].includes(page)&&<button className="primary" disabled={query.readOnly}><Label en="Save settings"/></button>}
     </form>}
-    {page==='info'&&<><p>Committee ID · {c?._id}</p><ShareProfile/><IdentityRequests/>{admin?<CommitteeNotice/>:<MembershipRequests/>}</>}
+    {page==='info'&&<><p>Committee ID · {c?._id}</p><Invitations/><IdentityRequests/>{admin&&<CommitteeNotice/>}</>}
     {admin&&page==='info'&&summary.data?.dashboard.mature && <button className="primary" onClick={async()=>{
       try{record((await submit('/committee/settle',{})).rows)}catch{set('Settlement pending review')}
     }}><Label en="Calculate settlement"/></button>}

@@ -40,6 +40,15 @@ test('isolated review listener',async t=>{
   const set=response.headers.get('set-cookie');
   for(const flag of ['Secure','HttpOnly','SameSite=Strict','Expires=']) assert.ok(set.includes(flag));
   const cookie=set.split(';')[0];
+  await t.test('per-client tickets survive navigation and revoke independently',async()=>{
+    const another=(await post(config.REVIEW_KEY)).headers.get('set-cookie').split(';')[0];
+    assert.ok(another!==cookie);
+    const revoke=()=>get('/review-revoke',{cookie:another,origin},{method:'POST'});
+    assert.equal((await revoke()).status,204);
+    assert.equal((await revoke()).status,403);
+    assert.equal((await get('/api/members',{cookie:another})).status,403);
+    assert.notEqual((await get('/api/members',{cookie})).status,403);
+  });
   await t.test('origin, SPA and Socket.IO',async()=>{
     assert.equal((await get('/home',{cookie,origin:'https://wrong.invalid'})).status,403);
     if(process.env.R24_DIST==='1'){

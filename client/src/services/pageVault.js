@@ -2,7 +2,6 @@ import {seal,unseal,storageGuard} from '../universal-auth/vault.js';
 
 export const eligible=path=>['/committee','/committee/expenses','/summary','/members','/history','/deposits','/loans/overview'].includes(path)
     ||/^\/members\/[a-f\d]{24}$/i.test(path);
-const ttl=24*3600000;
 const encoder=new TextEncoder();
 const database='committee-pages-v1';
 let opening;
@@ -46,7 +45,7 @@ export async function pageSlot(scope,path,filters,account,environment,current){
     const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(aad)))).join('.');
     const saved=await store('readonly',s=>s.get(key));
     let snapshot;
-    if(allowed()&&saved?.vault===1&&saved.time<=Date.now()&&Date.now()-saved.time<ttl){
+    if(allowed()&&saved?.vault===1&&saved.time<=Date.now()){
         try{
             const value=await unseal(saved,aad);
             if(value.time===saved.time&&value.data&&typeof value.cursor==='string')snapshot=value;
@@ -54,10 +53,10 @@ export async function pageSlot(scope,path,filters,account,environment,current){
     }
     return {
         snapshot:allowed()?snapshot:null,
-        async commit({data,cursor}){
+        async commit({data,cursor,asOf}){
             if(!allowed()||!cursor)return;
             const time=Date.now();
-            const record=await seal({time,data,cursor},aad);
+            const record=await seal({time,data,cursor,...(asOf?{asOf}:{})},aad);
             if(record.ciphertext.byteLength>1024*1024)return;
             const revision=crypto.randomUUID();
             await store('readwrite',s=>{
@@ -78,7 +77,7 @@ export async function pageSlot(scope,path,filters,account,environment,current){
                 scan.onsuccess=()=>{
                     const row=scan.result;
                     if(!row)return;
-                    if(++count>24||time-row.key>=ttl)s.delete(row.primaryKey);
+                    if(++count>24)s.delete(row.primaryKey);
                     row.continue();
                 };
             }

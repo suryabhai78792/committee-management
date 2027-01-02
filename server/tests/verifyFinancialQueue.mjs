@@ -53,6 +53,9 @@ export async function verifyQueue(ctx,go){
     const click=(page,selector)=>page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
     async function expense(page,n){
         await go(page,'/deposit');
+        await page.wait('document.querySelector("[data-action=expense]")','expense control');
+        if(!await page.evaluate('!!document.querySelector(".expense form")'))await click(page,'[data-action=expense]');
+        await page.wait('document.querySelector(".expense form button:enabled")','authorized expense');
         await page.wait('document.querySelector(".expense form")','expense form');
         await page.evaluate(`(()=>{
             const f=document.querySelector(".expense form");
@@ -73,6 +76,52 @@ export async function verifyQueue(ctx,go){
     const count=async n=>assert.equal(await Expense.countDocuments({committee}),n);
     await browser({...ctx,scenario:async device=>{
         let page=await device(a),peer=await device(b,true);
+        if(process.argv.includes('--v20')){
+            await expense(page,10);
+            await page.network(true);
+            await page.wait('document.querySelector(".connection.down")&&document.querySelector(".expense button:disabled")','offline blocked');
+            await post(page);
+            assert.equal(test.posts.length,0);
+            await count(0);
+            await page.network(false);
+            await page.wait('document.querySelector(".expense form button:enabled")','verified reconnect');
+            test.mode='disconnect';
+            await post(page);
+            await state(page,'pending');
+            await count(0);
+            page=await page.restart();
+            await state(page,'pending');
+            assert.equal(test.posts.length,1);
+            await retry(page);
+            assert.equal(test.posts[0],test.posts[1]);
+            await count(1);
+            console.log('PASS offline denied, interrupted request, PIN restart, explicit same-ID retry');
+            await expense(page,11);
+            test.mode='lost';test.blockLookup=true;
+            await post(page);
+            await state(page,'pending');
+            await count(2);
+            await page.network(true);
+            await page.wait('document.querySelector(".connection.down")','disconnect');
+            test.blockLookup=false;
+            await page.network(false);
+            await state(page,'confirmed');
+            await page.wait('!document.querySelector(".connection")','settled after server lookup');
+            assert.equal(test.posts.length,3);
+            assert.ok(test.lookups.includes(test.posts[2]));
+            await count(2);
+            console.log('PASS lost response reconciled without duplicate posting');
+            const otherTab=await page.another();
+            await Promise.all([expense(page,12),expense(otherTab,12)]);
+            await Promise.all([post(page),post(otherTab)]);
+            await until(async()=>await Expense.countDocuments({committee})===3);
+            await delay(450);
+            await count(3);
+            assert.equal(test.posts.length,4);
+            assert.equal((await api(b,'summary')).dashboard.member.personal,'967.00');
+            console.log('PASS two tabs, one expense and reconciled Member balance');
+            return;
+        }
         await expense(page,10);
         await page.network(true);
         await page.wait('!navigator.onLine','offline');

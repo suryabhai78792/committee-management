@@ -29,31 +29,48 @@ export function Connection(){
             if(!lost)return;
             cancel();
             // A failed API request alone says nothing about device connectivity.
-            set('');
+            set('back');
             const request=controller=new AbortController();
             const ticket=connectionEpoch();
-            const timeout=setTimeout(()=>request.abort(),5000);
+            let timeout=setTimeout(()=>request.abort(),5000);
             try{
                 const res=await fetch(api.defaults.baseURL+'/health',{cache:'no-store',signal:request.signal});
                 if(!res.ok||(await res.json()).status!=='ok')throw Error();
-                if(request!==controller||request.signal.aborted||!connected())return;
+                if(request!==controller||!connected())return;
+                if(request.signal.aborted)throw Error();
                 const id=api.defaults.headers.common['X-Committee-Id'],token=currentToken();
+                if(token&&!id)await api.get('/auth/me',{signal:request.signal});
                 if(token&&id){
                     const {data}=await api.get('/committee',{signal:request.signal,headers:{'X-Committee-Id':id}});
                     if(data?.committee?._id!==id||api.defaults.headers.common['X-Committee-Id']!==id||
                         currentToken()!==token)throw Error();
                 }
-                if(request!==controller||request.signal.aborted||!verifiedOnline(ticket))return;
+                clearTimeout(timeout);
+                const sync=[];
+                sync.commits=[];
+                dispatchEvent(new CustomEvent('committee:sync',{detail:sync}));
+                await Promise.race([Promise.all(sync),new Promise((_,reject)=>{
+                    timeout=setTimeout(()=>reject(Error('Reconciliation timed out')),20000);
+                })]);
+                if(request!==controller||!connected())return;
+                if(request.signal.aborted||currentToken()!==token||
+                    api.defaults.headers.common['X-Committee-Id']!==id||!verifiedOnline(ticket))throw Error();
+                for(const commit of sync.commits)commit();
                 lost=false;
                 delay=1500;
                 set('back');
-                dispatchEvent(new Event('committee:connected'));
+                dispatchEvent(new CustomEvent('committee:connected',{detail:{refreshed:true}}));
+                dispatchEvent(new Event('committee:list'));
                 hide=setTimeout(()=>{
                     set('leaving');
                     finish=setTimeout(()=>set(''),220);
                 },3000);
-            }catch{
+            }catch(error){
+                if(controller===request&&[401,403].includes(error.response?.status)){
+                    dispatchEvent(new Event('committee:access-denied'));
+                }
                 if(controller===request&&connected()){
+                    set('down');
                     retry=setTimeout(probe,delay);
                     delay=Math.min(60000,delay*2);
                 }

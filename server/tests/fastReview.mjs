@@ -53,13 +53,33 @@ export async function review({cmd,evaluate,wait,network},role){
         Math.round(r.startTime),Math.round(r.duration)]))`));
     if(process.argv.includes('--baseline')||process.argv.includes('--timing-only'))return;
     assert.equal(await evaluate('!!document.querySelector(".connection")'),false);
-    const count=await evaluate(`new Promise(resolve=>{
+    const encryptedCount=()=>evaluate(`new Promise(resolve=>{
         const req=indexedDB.open('committee-pages-v1');
         req.onsuccess=()=>{const q=req.result.transaction('pages').objectStore('pages').getAll();
           q.onsuccess=()=>resolve(q.result.every(r=>r.vault===1&&r.ciphertext instanceof ArrayBuffer&&!r.data)?q.result.length:0)};
     })`);
+    let count=await encryptedCount();
+    for(let i=0;!count&&i<40;i++){await delay(125);count=await encryptedCount()}
     assert.ok(count>0);
     console.log('PASS encrypted pages',role,count);
+    await go('/notifications');
+    await wait('document.querySelector(".route-bar.notices")','notifications');
+    for(const width of [320,360,390,768,1280]){
+        await cmd('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+        assert.equal(await evaluate(`(()=>{
+            const [back,title,msg,help]=document.querySelector(".route-bar.notices").children;
+            const box=e=>e.getBoundingClientRect();
+            return back.ariaLabel==="Back"&&msg.ariaLabel==="Messages"&&help.ariaLabel.includes("help")
+                &&box(back).right<=box(title).left&&box(title).right<=box(msg).left&&box(msg).right<=box(help).left
+                &&box(help).right<=innerWidth&&!document.querySelector('main [aria-label="Messages"]')
+        })()`),true);
+    }
+    await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+    await evaluate('document.querySelector(".route-bar [aria-label=Messages]").click()');
+    await wait('location.pathname==="/messages"','message destination');
+    await go('/');
+    await wait('document.querySelector(".dash-panel")','return home');
+    console.log('PASS notification header',role);
     const geometry=()=>evaluate(`['.topbar','.dash-panel','.page>.stack'].map(s=>document.querySelector(s).getBoundingClientRect().top)`);
     const before=await geometry();
     await evaluate(`window.original=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(...args){
@@ -163,6 +183,8 @@ export async function review({cmd,evaluate,wait,network},role){
     const previous=await table();
     await network(true);
     await wait('document.querySelector(".connection.down")&&document.querySelector(".cache-note")','offline read only');
+    const asOf=await evaluate('document.querySelector(".cache-note time")?.dateTime');
+    assert.ok(Number.isFinite(Date.parse(asOf)),'server sync timestamp');
     await wait(`document.querySelector('.connection').offsetHeight===document.querySelector('.topbar,.route-bar').offsetHeight`,'connection height');
     assert.equal(await evaluate('document.querySelector(".connection").getBoundingClientRect().bottom-document.querySelector(".topbar,.route-bar").getBoundingClientRect().top'),0);
     assert.equal(await table(),previous);
@@ -174,8 +196,11 @@ export async function review({cmd,evaluate,wait,network},role){
         await wait('document.querySelector(".summary-strip")','offline tab');
         assert.equal(await table(),previous);
     }
+    assert.equal(await evaluate('document.querySelector(".cache-note time")?.dateTime'),asOf);
+    await evaluate('window.offlineBar=document.querySelector(".connection.down");true');
     await network(false);
     await wait('document.querySelector(".connection.back")','reconnected');
+    assert.equal(await evaluate('window.offlineBar===document.querySelector(".connection.back")'),true);
     const start=Date.now();
     await delay(2650);
     assert.equal(await evaluate('!!document.querySelector(".connection.back")'),true);
@@ -196,4 +221,12 @@ export async function review({cmd,evaluate,wait,network},role){
     await wait('document.body.innerText.includes("Incorrect M-PIN")','incorrect pin');
     assert.equal(await evaluate('!!document.querySelector("main.page,.route-bar,.summary-strip,.recent-receipts")'),false);
     console.log('PASS denied incorrect PIN',role);
+    await evaluate('performance.clearResourceTimings();document.querySelector("input[name=pin]").select()');
+    await cmd('Input.insertText',{text:'493681'});
+    await evaluate('performance.mark("unlock");document.querySelector(".login-card form").requestSubmit()');
+    await wait('document.querySelector(".bottom-nav a[href*=history]")','active navigation');
+    const interactive=await evaluate('Math.round(performance.now()-performance.getEntriesByName("unlock").at(-1).startTime)');
+    await evaluate('performance.mark("navigate");document.querySelector(".bottom-nav a[href*=history]").click()');
+    await wait('document.querySelector(".recent-receipts")','first navigation after unlock');
+    console.log('INTERACTIVE',role,interactive,'NAV',await evaluate('Math.round(performance.now()-performance.getEntriesByName("navigate").at(-1).startTime)'));
 }

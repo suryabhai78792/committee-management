@@ -1,13 +1,11 @@
 import mongoose from 'mongoose';
-import {globalId,mobileKey} from '../universal-auth/identity.js';
+import {claimIdentity} from '../universal-auth/v3Migration.js';
+import {signupId,globalId,mobileKey} from '../universal-auth/identity.js';
 import bcrypt from 'bcryptjs';
-import {User,Session,ActivityLog,Committee,Notification} from '../models/index.js';
+import {User,Session,ActivityLog} from '../models/index.js';
 import {authService,passwordOK} from '../universal-auth/core.js';
 import {mailbox} from '../universal-auth/mail.js';
-import {reserveMember} from './memberCapacity.js';
-import {refreshElectorate} from './corrections.js';
 import {disconnectRevokedSession} from '../socket/sessionDisconnect.js';
-import {cents} from './money.js';
 
 export const Ticket=mongoose.models.SecurityTicket||mongoose.model('SecurityTicket',new mongoose.Schema({
     _id:String,account:String,purpose:String,to:String,digest:String,realm:String,sent:Date,
@@ -16,7 +14,7 @@ export const Ticket=mongoose.models.SecurityTicket||mongoose.model('SecurityTick
 const mail=req=>mailbox({Ticket,provider:req.app.locals.authMail,
     realm:mongoose.connection.name==='fixture'&&mongoose.connection.host==='127.0.0.1'&&
         /^test[a-f0-9]{32}$/.test(mongoose.connection.getClient().options.replicaSet)?'synthetic':'real'});
-const validEmail=s=>typeof s==='string'&&s.length<=254&&!s.endsWith('@spiriti.com')&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const validEmail=s=>typeof s==='string'&&s.length<=254&&!/@(?:spiriti|spriti)\.com$/.test(s)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 const normalize=s=>typeof s==='string'?s.trim().toLowerCase():'';
 const transaction=fn=>mongoose.connection.transaction(fn);
 const audit=async(action,actor,session)=>ActivityLog.create([{action,actor}],{session});
@@ -39,6 +37,28 @@ async function current(u,password){
     return typeof password==='string' && bcrypt.compare(password,await servicePassword(u._id));
 }
 const servicePassword=async id=>(await User.findById(id,'+password')).password;
+export async function claim(req,res){
+    if(!req.app.locals.reviewV3)return res.sendStatus(403);
+    const {globalId:requested,currentPassword}=req.body||{};
+    const id=req.auth.id;
+    const prior=await servicePassword(id);
+    if(typeof currentPassword!=='string'||!await bcrypt.compare(currentPassword,prior))return reject(res);
+    try{
+        const ids=await transaction(async tx=>{
+            const live=await Session.exists({_id:req.session._id,user:id,revokedAt:null,locked:{$ne:true},
+                generation:req.session.generation,expiresAt:{$gt:new Date()}}).session(tx);
+            if(!live)fail();
+            const result=await claimIdentity(User,tx,id,requested,prior);
+            if(result==='conflict')fail();
+            return result==='claimed'?service.revoke(id,tx,'account.claim'):[];
+        });
+        await close(req,ids);
+        return res.json({signIn:true});
+    }catch(error){
+        if(error.invalid||error.code===11000)return reject(res);
+        throw error;
+    }
+}
 export async function passwordChange(req,res){
     const {currentPassword,password,confirm}=req.body||{};
     if(typeof currentPassword!=='string')return reject(res);
@@ -77,6 +97,38 @@ export async function verification(req,res){
         context:{prior:u.email||'',next:email}});
     return ack(res);
 }
+const occupied=id=>({$or:[{globalId:id},{username:id},{email:id}]});
+export async function availability(req,res){
+    const id=signupId(req.body?.globalId);
+    res.set('Cache-Control','no-store').json({available:!!id&&!await User.exists(occupied(id))});
+}
+export async function signup(req,res){
+    const b=req.body||{},email=normalize(b.email),login=signupId(b.globalId);
+    const mobile=mobileKey(b.mobile);
+    if(!login||!validEmail(email)||!mobile||!b.mobile.trim().startsWith('+')||mobile.startsWith('0')||
+        !passwordOK(b.password,b.confirm)||!['name','address'].every(k=>typeof b[k]==='string'&&b[k].trim()&&b[k].length<=160))return reject(res);
+    if(!req.app.locals.reviewV3&&!mail(req).ready())return res.status(503).json({message:'Email verification unavailable.'});
+    if(await User.exists(occupied(login)))return res.status(409).json({message:'User ID not available'});
+    const hash=await bcrypt.hash(b.password,12);
+    if(req.app.locals.reviewV3){
+        // Registration is local to the gated review service. Neither contact grants authority.
+        if(await User.exists(occupied(email)))return reject(res);
+        try{
+            await User.create({username:login,globalId:login,mobile,email,name:b.name.trim(),address:b.address.trim(),
+                password:hash,role:'Member',requirePin:true,sharedLogin:true,reviewRegistration:true});
+        }catch(error){
+            if(error.code===11000)return reject(res);
+            throw error;
+        }
+        return res.status(201).json({message:'Account created. Sign in as Member with your Global User ID. Contacts are unverified.'});
+    }
+    if(!await User.exists(occupied(email))){
+        const prior=await Ticket.findOne({to:email,purpose:'signup'});
+        await mail(req).send({account:prior?.account||String(new mongoose.Types.ObjectId()),purpose:'signup',to:email,
+            context:{login,hash,mobile,name:b.name.trim(),address:b.address.trim()}});
+    }
+    return ack(res);
+}
 export async function onboarding(req,res){
     const user=req.user,email=normalize(req.body?.email),login=globalId(req.body?.globalId);
     if(!mail(req).ready())return res.sendStatus(503);
@@ -88,29 +140,10 @@ export async function onboarding(req,res){
         await mail(req).send({account:String(user._id),purpose:'onboard',to:email,context:{login}});
     return ack(res);
 }
-export async function invite(req,res){
-    const b=req.body||{},email=normalize(b.email),c=req.user.selectedCommittee;
-    if(['password','confirmPassword','mpin','pin'].some(key=>key in b))return res.sendStatus(403);
-    const login=globalId(b.globalId||b.username);
-    if(!login||!mobileKey(b.mobile))return reject(res);
-    if(await User.exists({$or:[{globalId:login},{username:login},{email:login}]}))
-        return res.status(409).json({message:'User ID unavailable'});
-    if(!mail(req).ready())return res.sendStatus(503);
-    if(!validEmail(email)||!['name','address','mobile'].every(k=>typeof b[k]==='string'&&b[k].trim()&&b[k].length<=160))return reject(res);
-    try{cents(b.monthlyInstallment)}catch{return reject(res)}
-    if(!await User.exists({$or:[{email},{username:email}]})){
-        const prior=await Ticket.findOne({to:email,purpose:'invite','context.committee':String(c._id)});
-        const id=prior?.account||String(new mongoose.Types.ObjectId());
-        await mail(req).send({account:id,purpose:'invite',to:email,context:{
-            committee:String(c._id),admin:String(req.user._id),name:b.name.trim(),address:b.address.trim(),
-            globalId:login,mobile:mobileKey(b.mobile),monthlyInstallment:Number(b.monthlyInstallment)}});
-    }
-    return ack(res);
-}
 export async function complete(req,res){
     const {purpose,token,password,confirm}=req.body||{};
-    if(!['onboard','identify','verify','old','next','reset','invite'].includes(purpose))return reject(res);
-    const changing=['reset','invite'].includes(purpose);
+    if(!['signup','onboard','identify','verify','old','next','reset'].includes(purpose))return reject(res);
+    const changing=purpose==='reset';
     if(changing&&!passwordOK(password,confirm))return reject(res);
     const hash=changing?await bcrypt.hash(password,12):null;
     try{
@@ -118,18 +151,15 @@ export async function complete(req,res){
             const row=await mail(req).consume(purpose,token,tx);
             if(!row)fail();
             const {account:id,context:x,to}=row;
-            if(purpose==='invite'){
-                const c=await Committee.findOne({_id:x.committee,admin:x.admin}).session(tx);
-                if(!c||await User.exists({$or:[{email:to},{username:to},
-                    ...(x.globalId?[{username:x.globalId},{email:x.globalId},{globalId:x.globalId}]:[])]}).session(tx))fail();
-                await reserveMember(c,req.app.locals.committeeLimitProvider,tx);
-                await User.create([{_id:id,role:'Member',name:x.name,address:x.address,mobile:x.mobile,
-                    monthlyInstallment:x.monthlyInstallment,committee:c._id,username:id,globalId:x.globalId,email:to,
-                    password:hash,emailVerifiedAt:new Date(),requirePin:true}],{session:tx});
-                await refreshElectorate(c._id,c.admin,tx);
-                await Notification.create([{committee:c._id,user:id,type:'system',title:'Membership added',body:c.name}],{session:tx});
-                await ActivityLog.create([{actor:c.admin,committee:c._id,action:'member.activated',details:{member:id}}],{session:tx});
-                return {ids:[],id,globalId:x.globalId};
+            if(purpose==='signup'){
+                if(!passwordOK(password,password)||!await bcrypt.compare(password,x.hash)||
+                    signupId(x.login)!==x.login||!validEmail(to)||
+                    await User.exists(occupied(x.login)).session(tx)||await User.exists(occupied(to)).session(tx))fail();
+                await User.create([{_id:id,username:x.login,globalId:x.login,name:x.name,address:x.address,
+                    mobile:x.mobile,email:to,emailVerifiedAt:new Date(),password:x.hash,requirePin:true,
+                    sharedLogin:true,role:'Member'}],{session:tx});
+                await Ticket.deleteOne({_id:row._id},{session:tx});
+                return {ids:[],id,globalId:x.login};
             }
             const u=await User.findOne({_id:id,accountRef:{$exists:false}}).session(tx);
             if(!u)fail();

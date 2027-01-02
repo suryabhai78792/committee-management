@@ -34,16 +34,34 @@ export const PinSetup=({save,exists})=><SecurityForm title={exists?'Change M-PIN
 export const Forgot=({post})=><SecurityForm title="Send recovery link" fields={[[ 'email','Registered email','email']]} submit={v=>post('/auth/forgot',v)}/>;
 export function LinkAction({link,post,leave}){
     const [purpose,token]=link.split('.');
-    const titles={onboard:'Verify email and activate Global User ID',identify:'Email my User ID',reset:'Reset password',invite:'Activate account',verify:'Verify email',old:'Approve email change',next:'Verify new email'};
+    const titles={signup:'Verify account',onboard:'Verify email and activate Global User ID',identify:'Email my User ID',reset:'Reset password',verify:'Verify email',old:'Approve email change',next:'Verify new email'};
     return <main className="login-wrap"><section className="login-card stack">
         <h2>{titles[purpose]||'Invalid link'}</h2>
-        {titles[purpose]&&<SecurityForm title={titles[purpose]} fields={['invite','reset'].includes(purpose)?password:[]}
+        {titles[purpose]&&<SecurityForm title={titles[purpose]} fields={purpose==='signup'?[['password','Re-enter signup password']]:purpose==='reset'?password:[]}
             submit={async values=>{
                 const result=await post('/auth/complete',{purpose,token,...values});
                 return {message:result.message||(result.id?'Activated. User ID: '+(result.globalId||result.id):'Confirmed. Sign in again.')};
             }}/>}
         <button onClick={leave}>Return to sign in</button>
     </section></main>;
+}
+export function ProfileSecurity({auth,api}){
+    const u=auth.user;
+    return <section className="card stack" style={{overflowWrap:'anywhere'}}>
+        <strong>{u.name} · {u.role}</strong>
+        <span>{u.globalId||u.username}</span>
+        <span>{u.email} · {u.verified?'Email verified':'Email unverified'}</span>
+        <span>{u.mobile} · Registered contact</span>
+        <span>{u.address}</span>
+        {!u.globalId&&<details><summary>Claim Global User ID</summary>
+            <SecurityForm title="Claim ID" fields={[[ 'globalId','Choose a username · @spriti.com','text'],current]}
+                submit={async values=>{await api.post('/auth/claim',values);auth.clearAuth()}}/>
+        </details>}
+        <details><summary>Change password</summary>
+            <SecurityForm title="Change password" fields={[current,...password]}
+                submit={async values=>{await api.post('/auth/change-password',values);auth.clearAuth()}}/>
+        </details>
+    </section>
 }
 export function AccountSecurity({auth,api}){
     const [sessions,list]=useState([]),[error,set]=useState('');

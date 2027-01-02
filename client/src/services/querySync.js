@@ -41,14 +41,30 @@ export function useSynchronization(client,scope) {
         const reconnect=data=>{if(data?.committeeId===scope[4] && data.userId===scope[1] && data.role===scope[2])mark()};
         const hint=data=>{if(data)mark(data)};
         const recover=()=>{if(!document.hidden)mark()};
-        window.addEventListener('committee:connected',recover);
+        const legacyRecovery=event=>{if(!event.detail?.refreshed)recover()};
+        window.addEventListener('committee:connected',legacyRecovery);
+        const synchronize=event=>{
+            client.invalidateQueries({queryKey:scope,type:'inactive',refetchType:'none'});
+            const home=q=>q.queryKey[6]==='/summary'&&!Object.keys(q.queryKey[7]||{}).length;
+            event.detail.push(client.refetchQueries({queryKey:scope,predicate:q=>q.isActive()||home(q)},
+                {throwOnError:true,cancelRefetch:false}).then(()=>{
+                if(!live||client.getQueryCache().findAll({queryKey:scope,predicate:q=>q.isActive()||home(q)})
+                    .some(q=>q.state.fetchStatus==='paused'||q.state.status==='error'))throw Error();
+                const stamp=client.getQueryData([...scope,'/summary',{}])?.syncAsOf;
+                if(!Number.isFinite(Date.parse(stamp)))throw Error('Missing financial checkpoint');
+                event.detail.commits.push(()=>{
+                    if(live)client.setQueryData(['financial-sync',...scope],stamp);
+                });
+            }));
+        };
+        window.addEventListener('committee:sync',synchronize);
         document.addEventListener('visibilitychange',recover);
         socket?.on('data:changed',hint);
         socket?.on('socket:ready',reconnect);
         confirmed.current=row=>mark({committeeId:scope[4],eventId:'confirmed:'+row.id,resource:resourceFor(row.path,true)});
         const interceptor=api.interceptors.response.use(response=>{
             const {headers,method,url}=response.config;
-            if (method!=='get' && url!=='/corrections/preview' && headers.get('X-Committee-Id')===scope[4]) {
+            if (method!=='get' && !['/members/lookup','/members/send','/members/cancel','/members/status'].includes(url) && url!=='/corrections/preview' && headers.get('X-Committee-Id')===scope[4]) {
                 const resource=resourceFor(url,response.data?.state==='APPLIED');
                 mark({committeeId:scope[4],resource,
                     eventId:response.headers['x-change-id'] || crypto.randomUUID()});
@@ -57,7 +73,8 @@ export function useSynchronization(client,scope) {
         });
         return ()=>{
             live=false;
-            window.removeEventListener('committee:connected',recover);
+            window.removeEventListener('committee:sync',synchronize);
+            window.removeEventListener('committee:connected',legacyRecovery);
             document.removeEventListener('visibilitychange',recover);
             clearTimeout(timer);
             pending.clear();

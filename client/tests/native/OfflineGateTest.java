@@ -33,6 +33,16 @@ public final class OfflineGateTest {
         check(!grant.accepts("fixture",99,201,2));
         check(!grant.accepts("fixture",101,201,3));
         check(!grant.accepts("other",101,201,2));
+        var snapshot=grant.snapshot("snapshot-until-revalidation-v2","fixture",101,201,2);
+        check(snapshot.accepts("fixture",100+30*DAY,200+30*DAY,2));
+        check(!snapshot.accepts("other",100+30*DAY,200+30*DAY,2));
+        check(!snapshot.accepts("fixture",100+DAY,199,2));
+        check(!snapshot.accepts("fixture",99,201,2));
+        check(!snapshot.accepts("fixture",101,201,3));
+        try {
+            grant.snapshot("snapshot-until-revalidation-v2","fixture",100+DAY,200+DAY,2);
+            throw new AssertionError();
+        } catch(IllegalStateException expected) {}
         check(!OfflineGate.verify(null,grant,entry()));
         Fake ok=new Fake(new AtomicInteger());
         ok.correct=true;

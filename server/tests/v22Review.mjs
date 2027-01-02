@@ -10,14 +10,10 @@ export async function verify(ctx){
     const out=name=>resolve(process.argv[3],'..',name);
     return browser({...ctx,scenario:async device=>{
         const guest=await device(null,true);
-        await guest.wait('document.querySelector(".login-card a")','login recovery link');
-        assert.deepEqual(await guest.evaluate(`[document.querySelector('.login-card h1').innerText,
-            document.querySelectorAll('.login-card p').length,document.querySelectorAll('.login-card input').length,
-            document.querySelector('.login-card a').pathname]`),['Committee Management',0,2,'/forgot-password']);
-        await guest.evaluate('document.querySelector(".login-card a").click()');
-        await guest.wait('location.pathname==="/forgot-password"&&document.querySelector("input[type=email]")','recovery page');
-        assert.equal(await guest.evaluate('!!document.querySelector("details,input[type=password]")'),false);
-        console.log('PASS login and recovery route');
+        await guest.wait('document.querySelector(".login-card a[href$=signup]")','registration link');
+        assert.equal(await guest.evaluate('!!document.querySelector(".login-card a[href*=forgot]")'),false);
+        assert.equal(await guest.evaluate('[...document.querySelectorAll(".login-card button")].some(b=>b.textContent.trim()==="Forgot Password"&&b.disabled)'),true);
+        console.log('PASS signup available, Forgot Password visible and recovery disabled');
         const source=readFileSync(new URL('../../client/src/services/reportFiles.js',import.meta.url),'utf8');
         for(const format of ['workbook','pdfReport']){
             const data=await guest.evaluate('(async()=>{'+source.replaceAll('export ','')+

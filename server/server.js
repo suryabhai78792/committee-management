@@ -30,6 +30,7 @@ const reviewRequested = ['REVIEW_MODE','REVIEW_KEY','REVIEW_UNTIL'].some(
 );
 const review = reviewRequested ? reviewConfig(process.env) : null;
 if (review) process.env.JWT_EXPIRES_IN = '30m';
+app.locals.reviewV3=Boolean(review);
 const listener = review ? reviewGateway(server, review) : server;
 
 const clientOrigin =
@@ -59,7 +60,7 @@ app.use(helmet());
 
 app.use(cors({
   origin: clientOrigin,
-  exposedHeaders: ['X-Change-Id'],
+  exposedHeaders: ['X-Change-Id','X-Financial-As-Of'],
   credentials: true
 }));
 

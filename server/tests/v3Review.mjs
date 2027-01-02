@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {User} from '../models/index.js';
+import {Challenge} from '../universal-auth/inAppOtp.js';
+export async function verify(ctx){
+    const {api,a,b,c,origin,group,login,password,app}=ctx;
+    if(process.argv.includes('--migration'))return (await import('./v3Migration.mjs')).verify(ctx);
+    const mobile='919000000000',globalId='fixture@spriti.com';
+    const body={name:'Fixture',address:'Synthetic',email:'new@example.invalid',globalId:globalId.toUpperCase(),
+        mobile:'+'+mobile,password,confirm:password};
+    const attempts=await Promise.all([1,2].map(()=>fetch(origin+'/api/auth/signup',{method:'POST',
+        headers:{'content-type':'application/json'},body:JSON.stringify(body)})));
+    const statuses=attempts.map(r=>r.status).sort();
+    assert.ok(statuses[0]===201&&[400,409].includes(statuses[1]));
+    const user=await User.findOne({globalId}).select('+password');
+    assert.ok(user&&user.password!==password&&!user.emailVerifiedAt&&!user.mobileVerifiedAt&&!user.committee);
+    assert.equal(app.locals.authMail.messages.length,0);
+    await api(null,'auth/forgot',{email:body.email},403);
+    await api(null,'auth/complete',{purpose:'reset'},403);
+    await api(null,'auth/login',{username:body.email,role:'Member',password},401);
+    const owner=await login({username:globalId,role:'Member'});
+    assert.equal(owner.user.verified,false);
+    assert.equal(owner.user.address,body.address);
+    if(process.argv.includes('--browser'))return (await import('./v20OtpBrowser.mjs')).verify({...ctx,owner,mobile});
+    const base={mobile,monthlyInstallment:175};
+    const inbox='account/invitations';
+    const send=()=>api(a,'members/send',base,202);
+    const list=async()=>(await api(owner,inbox)).items;
+    await api(b,'members/lookup',{mobile},403);
+    assert.deepEqual(await api(a,'members/lookup',{mobile}),await api(a,'members/lookup',{mobile:'911234567890'}));
+    const first=await send();
+    assert.equal((await send()).request,first.request);
+    await api(a,'members/link',{...base,request:first.request},409);
+    await api(owner,inbox+'/reveal',{request:first.request,consent:true},409);
+    const invitation=(await list())[0];
+    assert.ok(invitation.direct&&!invitation.code);
+    await api(owner,inbox+'/reject',{request:first.request});
+    assert.equal((await list()).length,0);
+    await Challenge.updateOne({request:first.request},{$set:{issued:new Date(Date.now()-61000)}});
+    const next=await send();
+    const proof={...(await list())[0],consent:true};
+    const accept=(actor,data,status=409)=>api(actor,inbox+'/accept',data,status);
+    await accept(b,proof);await accept(c,proof);
+    await accept(owner,{...proof,amount:'1.00'});
+    await accept(owner,{...proof,consent:false});
+    const provider=app.locals.committeeLimitProvider;
+    app.locals.committeeLimitProvider=null;
+    try{await accept(owner,proof)}finally{app.locals.committeeLimitProvider=provider}
+    assert.equal((await api(owner,'committees')).committees.length,0);
+    const results=await Promise.all([accept(owner,proof,200),accept(owner,proof,200)]);
+    assert.ok(results.every(r=>r.status==='accepted'));
+    assert.equal(await User.countDocuments({accountRef:user.id,committee:group.id,monthlyInstallment:175}),1);
+    assert.equal((await api(a,'members/status',{...base,request:next.request})).profile.globalId,globalId);
+    const changed=randomUUID();
+    const change={currentPassword:password,password:changed,confirm:changed};
+    await api(owner,'auth/change-password',{...change,currentPassword:'wrong'},400);
+    await api(owner,'auth/change-password',change);
+    await api(owner,'auth/me',undefined,401);
+    await api(null,'auth/login',{username:globalId,role:'Member',password},401);
+    await api(null,'auth/login',{username:globalId,role:'Member',password:changed});
+    console.log('PASS local unverified signup, concurrent uniqueness, recovery disabled, consent, rejection, quota, idempotency, password rotation');
+}

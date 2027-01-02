@@ -35,6 +35,7 @@ export function authService({accounts,transaction,passwords,tokens,sessions,deli
 }
 export const templates={
     verify:'Verify your email',old:'Confirm your current email',next:'Verify your new email',
+    signup:'Verify your new account',
     invite:'Activate your account',reset:'Reset your password',security:'Account security notice'
 };
 export function emailAdapter({origin,send}){

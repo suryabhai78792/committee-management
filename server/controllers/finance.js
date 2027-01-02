@@ -337,6 +337,7 @@ export async function summary(req,res){
                 back:field('back'),committeeBalance:dashboard.committee.balance==null?
                     (deposits.length||interest.length||loans.length?null:0):Number(dashboard.committee.balance)}};
         },{readConcern:{level:'snapshot'}});
+        res.set('X-Financial-As-Of',new Date().toISOString());
         res.json(result);
     }catch(e){
         if(e instanceof RangeError || e.financialStatus)return res.status(409).json({message:e.financialStatus?e.message:'Financial records need reconciliation'});

@@ -37,7 +37,7 @@ export function accepted(path,data){
 
 // Storage commits before network I/O. Every transition compares the durable ID.
 // After restart, a lookup can complete an operation but cannot authorize a POST.
-export function financialOutbox({role,current,online,read,update,lookup,post,lock,notify}){
+export function financialOutbox({role,current,online,canInspect=online,read,update,lookup,post,lock,notify}){
     const guard=()=>{if(!current())throw Error('Financial context changed')};
     async function transition(item,state){
         const saved=await update(row=>{
@@ -67,7 +67,7 @@ export function financialOutbox({role,current,online,read,update,lookup,post,loc
             if(!item||item.id!==id||terminal(item))return;
             guard();
             lookupPath(item,role);
-            if(!online())throw Error('Offline');
+            if(!(mode==='inspect'?canInspect():online()))throw Error('Offline');
             if(mode!=='initial'){
                 if(await check(item))return;
                 if(mode==='inspect'){

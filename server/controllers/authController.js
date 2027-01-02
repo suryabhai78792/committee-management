@@ -20,6 +20,7 @@ const publicUser = u => ({
   globalId:u.globalId,
   role: u.role,
   mobile: u.mobile,
+  address:u.address,
   committee: u.committee || null
 });
 
@@ -73,7 +74,7 @@ export async function login(req, res) {
 
   const loginName = username.trim().toLowerCase();
 
-  const user = await User.findOne(loginName.endsWith('@spiriti.com')?{$or:[
+  const user = await User.findOne(/@(?:spiriti|spriti)\.com$/.test(loginName)?{$or:[
     {globalId:loginName},{username:loginName,globalId:{$exists:false}},{email:loginName,globalId:{$exists:false}}
   ]}:{
     $or: [
@@ -86,6 +87,7 @@ export async function login(req, res) {
   if (
     !user ||
     user.accountRef ||
+    (user.reviewRegistration&&loginName!==user.globalId)||
     (!user.active && !(user.sharedLogin && await User.exists({accountRef:user._id,active:true,role:'Member'}))) ||
     !await asRole(user,role,User) ||
     !(await bcrypt.compare(password, user.password))
